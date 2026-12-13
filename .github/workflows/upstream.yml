@@ -1,0 +1,36 @@
+name: Check upstream
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 1 * * 1" # Monday 08:00 Asia/Bangkok
+
+permissions:
+  contents: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Merge new source into branch upstream-update
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          before=$(git rev-parse HEAD)
+          git subtree pull --prefix=firmware https://github.com/skyliner2008/PersonalAIBot-ESP32-Code.git main --squash -m "Merge upstream firmware"
+          if [ "$before" = "$(git rev-parse HEAD)" ]; then
+            echo "ซอร์สยังไม่มีอัปเดต" >> "$GITHUB_STEP_SUMMARY"
+          else
+            git push --force origin HEAD:upstream-update
+            echo "มีโค้ดใหม่: https://github.com/$GITHUB_REPOSITORY/compare/main...upstream-update" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Compare source version with the latest released .bin
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          src=$(grep -oP 'FIRMWARE_VERSION\s+"\K[^"]+' firmware/src/app/AppConfig.h)
+          rel=$(gh api repos/skyliner2008/PersonalAIBot-ESP32/releases/latest --jq .tag_name)
+          echo "ซอร์สที่เรามี: v$src | .bin ล่าสุดของเจ้าของ: $rel" >> "$GITHUB_STEP_SUMMARY"
