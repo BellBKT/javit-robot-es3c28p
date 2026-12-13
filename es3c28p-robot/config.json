@@ -1,0 +1,9 @@
+{
+    "type": "es3c28p-robot",
+    "target": "esp32s3",
+    "builds": [
+        {
+            "name": "es3c28p-robot"
+        }
+    ]
+}
