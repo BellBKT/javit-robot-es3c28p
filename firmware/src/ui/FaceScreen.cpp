@@ -516,6 +516,7 @@ void FaceScreen::tick(uint32_t now, float dt) {
     }
     _orb.update(now, dt);
 #else
+    _robot.update(_state, expr, exprActive, _pokePending, now);
     tickEyes(now, dt, expr, exprActive, _subtitleVisible ? kEyesYSubtitle : kEyesYIdle);
 #endif
 }
@@ -1264,8 +1265,12 @@ void FaceScreen::draw(LGFX_Sprite& c) {
         _orb.draw(c);  // (paints its own nebula background - the user: not plain black)
     }
 #else
-    c.fillScreen(ui::BG);
-    _eyes.draw(c);
+    if (_robot.ready()) {
+        _robot.draw(c, _subtitleVisible);
+    } else {
+        c.fillScreen(ui::BG);
+        _eyes.draw(c);
+    }
 #endif
 
     UiStatus status;

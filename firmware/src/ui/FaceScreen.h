@@ -28,6 +28,8 @@
 #include "UiManager.h"
 #if defined(LCD_SQUARE_PANEL)
 #include "WaveOrb.h"
+#else
+#include "RobotFace.h"
 #endif
 
 class FaceScreen : public Screen {
@@ -105,6 +107,9 @@ private:
     volatile bool _eyesFace = false;  // T236: the eyes instead of the sound-wave circle
 #endif
     Eyes _eyes;
+#if !defined(LCD_SQUARE_PANEL)
+    RobotFace _robot;  // JAVIT: GIFs from the SD card, the eyes when there are none
+#endif
     std::function<void()> _openMenu, _openRadio, _openAlerts, _openWifi, _openLang;
     // T230 (240x240 face): the four corner icons show on a tap and hide again after kCornersMs
     // (on no-touch square boards like sp154, _alwaysShowStatus keeps them visible whenever AI is awake)
