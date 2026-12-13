@@ -35,7 +35,10 @@ RobotDisplay::RobotDisplay(esp_lcd_panel_io_handle_t panel_io, esp_lcd_panel_han
                            int width, int height, int offset_x, int offset_y,
                            bool mirror_x, bool mirror_y, bool swap_xy)
     : SpiLcdDisplay(panel_io, panel, width, height, offset_x, offset_y,
-                    mirror_x, mirror_y, swap_xy) {}
+                    mirror_x, mirror_y, swap_xy) {
+    // The robot UI is designed for a dark screen; the stock default theme is "light".
+    current_theme_ = LvglThemeManager::GetInstance().GetTheme("dark");
+}
 
 lv_obj_t* RobotDisplay::MakeRoundButton(int x, int y, int size, uint32_t color) {
     lv_obj_t* b = lv_obj_create(lv_screen_active());
@@ -62,6 +65,10 @@ void RobotDisplay::SetupUI() {
     DisplayLockGuard lock(this);
     auto* theme = static_cast<LvglTheme*>(current_theme_);
     const lv_font_t* font = theme->text_font()->font();
+
+    // Same colour as the GIF background so the character box has no visible edge.
+    lv_obj_set_style_bg_color(lv_screen_active(), lv_color_hex(0x0A0E1A), 0);
+    if (container_) lv_obj_set_style_bg_color(container_, lv_color_hex(0x0A0E1A), 0);
 
     // 1) Character area (left): fixed 160x232, GIF frames are exactly this size.
     lv_obj_set_size(emoji_box_, kCharW, kCharH);
@@ -99,7 +106,7 @@ void RobotDisplay::SetupUI() {
     lv_obj_set_width(text_label_, 134);
     lv_label_set_long_mode(text_label_, LV_LABEL_LONG_WRAP);
     lv_obj_set_style_text_font(text_label_, &font_thai_16, 0);  // spoken text: Thai-capable font
-    lv_obj_set_style_text_color(text_label_, theme->text_color(), 0);
+    lv_obj_set_style_text_color(text_label_, lv_color_white(), 0);
     lv_label_set_text(text_label_, "");
 
     // 5) Buttons: [-]  (MIC)  [+]

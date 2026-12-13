@@ -15,18 +15,19 @@ index c2664f6..933475d 100644
      set(BOARD_DIR "nulllab-ai-vox-v3")
      set(BUILTIN_TEXT_FONT font_noto_sans_basic_20_4)
 diff --git a/main/Kconfig.projbuild b/main/Kconfig.projbuild
-index b39e5a9..8a19f03 100644
+index b39e5a9..9ad6746 100644
 --- a/main/Kconfig.projbuild
 +++ b/main/Kconfig.projbuild
-@@ -264,6 +264,8 @@ choice BOARD_TYPE
-         depends on IDF_TARGET_ESP32C3
+@@ -265,6 +265,9 @@ choice BOARD_TYPE
      config BOARD_TYPE_Freenove_ESP32S3_DISPLAY_2_8_LCD
          bool "Freenove ESP32-S3 Display 2.8-inch LCD"
+         depends on IDF_TARGET_ESP32S3
 +    config BOARD_TYPE_ES3C28P_ROBOT
 +        bool "ES3C28P 2.8-inch ESP32-S3 Robot (Javit)"
-         depends on IDF_TARGET_ESP32S3
++        depends on IDF_TARGET_ESP32S3
      config BOARD_TYPE_GENJUTECH_S3_1_54TFT
          bool "GenjuTech ESP32-S3 1.54-inch TFT (亘具科技)"
+         depends on IDF_TARGET_ESP32S3
 diff --git a/scripts/build_default_assets.py b/scripts/build_default_assets.py
 index d7abd36..5abfcf0 100755
 --- a/scripts/build_default_assets.py
