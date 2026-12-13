@@ -1,0 +1,49 @@
+diff --git a/main/CMakeLists.txt b/main/CMakeLists.txt
+index c2664f6..933475d 100644
+--- a/main/CMakeLists.txt
++++ b/main/CMakeLists.txt
+@@ -947,6 +947,11 @@ elseif(CONFIG_BOARD_TYPE_Freenove_ESP32S3_DISPLAY_2_8_LCD)
+     set(BUILTIN_TEXT_FONT font_noto_sans_basic_20_4)
+     set(BUILTIN_ICON_FONT font_material_symbols_20_4)
+     set(DEFAULT_EMOJI_COLLECTION noto-color-emoji_64)
++elseif(CONFIG_BOARD_TYPE_ES3C28P_ROBOT)
++    set(BOARD_DIR "es3c28p-robot")
++    set(BUILTIN_TEXT_FONT font_noto_sans_basic_20_4)
++    set(BUILTIN_ICON_FONT font_material_symbols_20_4)
++    set(DEFAULT_EMOJI_COLLECTION javit-gif)
+ elseif(CONFIG_BOARD_TYPE_AI_VOX3)
+     set(BOARD_DIR "nulllab-ai-vox-v3")
+     set(BUILTIN_TEXT_FONT font_noto_sans_basic_20_4)
+diff --git a/main/Kconfig.projbuild b/main/Kconfig.projbuild
+index b39e5a9..8a19f03 100644
+--- a/main/Kconfig.projbuild
++++ b/main/Kconfig.projbuild
+@@ -264,6 +264,8 @@ choice BOARD_TYPE
+         depends on IDF_TARGET_ESP32C3
+     config BOARD_TYPE_Freenove_ESP32S3_DISPLAY_2_8_LCD
+         bool "Freenove ESP32-S3 Display 2.8-inch LCD"
++    config BOARD_TYPE_ES3C28P_ROBOT
++        bool "ES3C28P 2.8-inch ESP32-S3 Robot (Javit)"
+         depends on IDF_TARGET_ESP32S3
+     config BOARD_TYPE_GENJUTECH_S3_1_54TFT
+         bool "GenjuTech ESP32-S3 1.54-inch TFT (亘具科技)"
+diff --git a/scripts/build_default_assets.py b/scripts/build_default_assets.py
+index d7abd36..5abfcf0 100755
+--- a/scripts/build_default_assets.py
++++ b/scripts/build_default_assets.py
+@@ -876,6 +876,15 @@ def get_emoji_collection_path(default_emoji_collection, noto_fonts_path, project
+             print("Warning: project_root not provided, cannot locate otto-gif collection")
+             return None
+     
++    # Local GIF collection shipped with the es3c28p-robot board
++    if default_emoji_collection == 'javit-gif':
++        if project_root:
++            p = os.path.join(project_root, 'main', 'boards', 'es3c28p-robot', 'emoji')
++            if os.path.exists(p):
++                return p
++        print("Warning: javit-gif emoji directory not found")
++        return None
++
+     # Try PNG emoji collections first.
+     emoji_path = os.path.join(noto_fonts_path, 'png', default_emoji_collection)
+     if os.path.exists(emoji_path):
