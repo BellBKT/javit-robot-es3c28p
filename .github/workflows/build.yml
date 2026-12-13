@@ -1,0 +1,45 @@
+name: Build firmware
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/build.yml"
+      - "es3c28p-robot/**"
+      - "modified_files.patch"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container:
+      image: espressif/idf:release-v6.1
+    steps:
+      - name: Checkout board files
+        uses: actions/checkout@v4
+        with:
+          path: board
+
+      - name: Prepare xiaozhi-esp32 v2.6.0 with the robot board
+        shell: bash
+        run: |
+          git clone --depth 1 --branch v2.6.0 https://github.com/78/xiaozhi-esp32.git xz
+          cd xz
+          git apply ../board/modified_files.patch
+          cp -r ../board/es3c28p-robot main/boards/
+
+      - name: Build
+        shell: bash
+        working-directory: xz
+        run: |
+          source "$IDF_PATH/export.sh"
+          python scripts/build.py es3c28p-robot --name es3c28p-robot --language th-TH
+
+      - name: Upload firmware
+        uses: actions/upload-artifact@v4
+        with:
+          name: javit-robot-es3c28p-firmware
+          path: xz/build/merged-binary.bin
+          if-no-files-found: error
