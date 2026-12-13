@@ -1,0 +1,29 @@
+name: Build PersonalAIBot
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "firmware/**"
+      - ".github/workflows/firmware.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install platformio
+      - name: Build ES3C28P images
+        working-directory: firmware
+        run: python tools/make_release.py --board s3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: javit-ai-es3c28p
+          path: firmware/dist/*
+          if-no-files-found: error
