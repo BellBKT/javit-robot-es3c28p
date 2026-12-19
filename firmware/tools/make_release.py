@@ -100,6 +100,9 @@ BOARDS = {
     # rev v3.x boards (the user's is v3.2, T147); the bootloader keeps its own flash settings
     "p4": Board("p4", ROOT / "firmware-p4", "esp32p4-r3", "esp32p4", "0x2000", "-p4",
                 ("--flash-mode", "keep", "--flash-freq", "keep", "--flash-size", "16MB")),
+    # the ES3C28P upright (240x320): the same source as "s3", env esp32s3p (wiki 32); its own files
+    "esp32s3p": Board("esp32s3p", ROOT, "esp32s3p", "esp32s3", "0x0", "-esp32s3p",
+                      ("--flash-mode", "dio", "--flash-freq", "80m", "--flash-size", "16MB")),
     # T205: LCDWIKI ES3C35P (3.5" ST77922 QSPI) - the same source as "s3", env es3c35p (wiki 25); its own files
     "es3c35p": Board("es3c35p", ROOT, "es3c35p", "esp32s3", "0x0", "-es3c35p",
                      ("--flash-mode", "dio", "--flash-freq", "80m", "--flash-size", "16MB")),

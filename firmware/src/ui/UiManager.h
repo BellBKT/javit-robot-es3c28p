@@ -46,7 +46,11 @@ public:
 namespace ui {
 #if defined(LCD_SQUARE_PANEL)
 constexpr int W = 240;  // T230: the 240x240 panel draws its own size (smartwatch layouts), not the 320x240 UI scaled
+#if defined(LCD_PORTRAIT_PANEL)
+constexpr int H = 320;  // the ES3C28P upright (env esp32s3p): the 240-px wide layouts on the panel's own 240x320
+#else
 constexpr int H = 240;
+#endif
 #else
 constexpr int W = 320;
 constexpr int H = 240;
@@ -66,6 +70,13 @@ constexpr uint16_t WARN = 0xFE60;
 constexpr uint16_t ERR = 0xE30C;     // comfortable soft coral red (non-glaring)
 constexpr uint16_t USER = 0x9F3F;      // user speech
 }  // namespace ui
+
+// FACE_WATCH: the home face of the 240x240 watch boards (sound-wave circle / eyes). The portrait ES3C28P build
+// (LCD_PORTRAIT_PANEL) also uses the 240-px wide layouts (LCD_SQUARE_PANEL) for its menus, but its home face is the
+// full-screen robot GIF like the landscape build.
+#if defined(LCD_SQUARE_PANEL) && !defined(LCD_PORTRAIT_PANEL)
+#define FACE_WATCH 1
+#endif
 
 class UiManager {
 public:
@@ -87,6 +98,12 @@ public:
     /** Global floating pill hint shown over ANY screen (e.g. hardware VOL± / PWR hold on Waveshare 1.54). */
     void setToast(const char* text, uint32_t durationMs = 1500);
     /** T230: true on the native 240x240 square panel (Waveshare 1.54). */
+    static constexpr bool kPortrait =
+#if defined(LCD_PORTRAIT_PANEL)
+        true;
+#else
+        false;
+#endif
     static constexpr bool kSquarePanel =
 #if defined(LCD_SQUARE_PANEL)
         true;

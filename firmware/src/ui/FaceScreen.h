@@ -26,7 +26,7 @@
 #include "Eyes.h"
 #include "FactBox.h"
 #include "UiManager.h"
-#if defined(LCD_SQUARE_PANEL)
+#if defined(FACE_WATCH)
 #include "WaveOrb.h"
 #else
 #include "RobotFace.h"
@@ -60,13 +60,13 @@ public:
     }
     /** T236 (240x240 face): 0 the sound-wave circle, 1 the eyes (Settings::faceTheme). Other boards: always the eyes. */
     void setFaceTheme(uint8_t t) {
-#if defined(LCD_SQUARE_PANEL)
+#if defined(FACE_WATCH)
         _eyesFace = t == 1;
 #else
         (void)t;
 #endif
     }
-#if defined(LCD_SQUARE_PANEL)
+#if defined(FACE_WATCH)
     /** T230: the IMU's tilt (-1..1 each way, logical screen axes) shifts the circle a little. */
     void setTilt(float x, float y) { _orb.setTilt(x, y); }
 #else
@@ -79,7 +79,7 @@ public:
     /** T230: nothing moves fast on the face (idle / asleep / error, no touch or poke for 3 s, the corners hidden): the
      *  UI task draws it at a lower frame rate - the slow idle waves look the same, the board runs cooler. */
     bool calm(uint32_t now) const {
-#if defined(LCD_SQUARE_PANEL)
+#if defined(FACE_WATCH)
         if (_eyesFace && _state != AVATAR_SLEEP) return false;  // T236: a blink at 10 fps looks broken
 #endif
         return (_state == AVATAR_IDLE || _state == AVATAR_SLEEP || _state == AVATAR_ERROR) && now - _lastActive > 3000 &&
@@ -102,12 +102,14 @@ public:
 
 private:
 #if defined(LCD_SQUARE_PANEL)
-    WaveOrb _orb;
     uint16_t _eyeColor = ui::ACCENT;
+#endif
+#if defined(FACE_WATCH)
+    WaveOrb _orb;
     volatile bool _eyesFace = false;  // T236: the eyes instead of the sound-wave circle
 #endif
     Eyes _eyes;
-#if !defined(LCD_SQUARE_PANEL)
+#if !defined(FACE_WATCH)
     RobotFace _robot;  // JAVIT: GIFs from the SD card, the eyes when there are none
 #endif
     std::function<void()> _openMenu, _openRadio, _openAlerts, _openWifi, _openLang;
@@ -130,6 +132,9 @@ private:
     volatile bool _pokePending = false;
     volatile bool _powerSave = false;
     void drawClock(LGFX_Sprite& c);
+#if defined(LCD_PORTRAIT_PANEL)
+    void drawClockSq(LGFX_Sprite& c);  // the 240x240 watch clock, drawn into a square sprite and centred
+#endif
     void drawRadioIcon(LGFX_Sprite& c, int cx, int cy, uint16_t color);
     void drawRadioButton(LGFX_Sprite& c, int cx, int cy, bool active);
     void drawLangButton(LGFX_Sprite& c, int cx, int cy);  // T238

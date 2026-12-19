@@ -497,6 +497,9 @@
 #define SD_NONE         1       // no card slot
 
 #else  // ES3C28P
+#if defined(LCD_PORTRAIT_PANEL)
+#define LCD_SQUARE_PANEL 1      // portrait build (env esp32s3p): the 240-px wide watch layouts on a 240x320 canvas
+#endif
 
 // ============================================================
 // LCD Display — ILI9341V (240x320, 4-Wire SPI)

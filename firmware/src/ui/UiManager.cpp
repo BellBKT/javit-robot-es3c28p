@@ -60,7 +60,10 @@ bool UiManager::begin(LGFX_Device* lcd, uint8_t rotation, UiHost* host) {
 
 void UiManager::setRotation(uint8_t rotation) {
     _rotation = (rotation == 3) ? 3 : 1;
-#if defined(LCD_SQUARE_PANEL)
+#if defined(LCD_PORTRAIT_PANEL)
+    // the ES3C28P upright: the panel's own 240x320 (rotation 0), "rotation 3" (upside down) = the panel's rotation 2
+    if (_lcd) _lcd->setRotation(_rotation == 3 ? 2 : 0);
+#elif defined(LCD_SQUARE_PANEL)
     // T230: the panel stays at rotation 0, present() turns the picture (the IMU, or "rotation 3" = upside down)
     if (_lcd) _lcd->setRotation(0);
     _turn = _rotation == 3 ? 2 : 0;
@@ -126,6 +129,8 @@ void UiManager::present() {
         _lcd->writePixelsDMA((const lgfx::swap565_t*)out, kB * rows);
     }
     _lcd->endWrite();
+#elif defined(LCD_PORTRAIT_PANEL)
+    _canvas->pushSprite(0, 0);  // the canvas is the panel: 240x320
 #elif defined(LCD_SQUARE_PANEL)
     // T230: a 240x240 panel and a 240x240 canvas (ui::W / ui::H): every screen 1:1 at full size (the user: the menus
     // were the 320x240 UI at 3:4 - black bars above and below, the text too small to read). The picture is turned by
@@ -265,7 +270,17 @@ void UiManager::popToRoot() {
 // Same transform LovyanGFX applies for its own touch drivers (Panel_Device::convertRawXY),
 // assuming the FT6336 reports portrait coordinates aligned with the panel (0..239, 0..319).
 void UiManager::mapTouch(int16_t rx, int16_t ry, int16_t& x, int16_t& y) const {
-#if defined(LCD_SQUARE_PANEL)
+#if defined(LCD_PORTRAIT_PANEL)
+    // the FT6336 sits turned 180 degrees to the LCD (measured on the ES3C28P, see below): the raw point is
+    // (239 - panel x, 319 - panel y) of the panel's rotation 0; rotation 2 (upside down) turns the panel again, so
+    // there the raw point is the canvas point. The landscape calibration / transform do not apply.
+    {
+        const int px = constrain((int)rx, 0, ui::W - 1), py = constrain((int)ry, 0, ui::H - 1);
+        x = (int16_t)(_rotation == 3 ? px : ui::W - 1 - px);
+        y = (int16_t)(_rotation == 3 ? py : ui::H - 1 - py);
+        return;
+    }
+#elif defined(LCD_SQUARE_PANEL)
     // T230: the CST816 reports the panel's own pixels; the inverse of present(): the panel point -> the logical
     // picture (quarter turns) -> the canvas (1:1 centre square, or 3:4 with the bars)
     {
