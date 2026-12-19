@@ -59,10 +59,10 @@ constexpr uint32_t kCornersMs = 5000;
 #elif defined(LCD_PORTRAIT_PANEL)
 // The ES3C28P upright, 240x320: the GIF is the whole screen (its top third is free: a title frame, then the dark ring
 // above the robot's head). Top row y 0-28: Wi-Fi, bell | time | battery, gear; the subtitle and the fact box below it
-// (y 30-105, no background - the letters carry a dark outline); the buttons along the bottom, on the pedestal's wings.
+// (y 30-84, 2 lines: the head starts at y~100, no background - the letters carry a dark outline); the buttons along the bottom, on the pedestal's wings.
 constexpr int kLeft = 0, kRight = 240;
 constexpr int kSubtitleY = 30;
-constexpr int kSubLines = 3, kSubLineH = 25;
+constexpr int kSubLines = 2, kSubLineH = 26;
 constexpr int kFactsY = 30;
 constexpr int kRadioBtnX = 218, kRadioBtnY = 298;
 constexpr int kLangBtnX = 71, kLangBtnY = 298;
