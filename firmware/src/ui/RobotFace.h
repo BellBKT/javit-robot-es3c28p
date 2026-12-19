@@ -30,12 +30,18 @@ private:
 
     AnimatedGIF* _gif = nullptr;
     uint8_t* _file = nullptr;    // the current GIF, whole file in PSRAM
+    bool _fileOwned = true;      // false: _file is one of the resident _hot[] copies
+    static constexpr int kHot = 4;  // idle, listening, speaking, thinking stay in PSRAM: switching must not wait for the card
+    uint8_t* _hot[kHot] = {};
+    size_t _hotSize[kHot] = {};
+    uint32_t _nextPreload = 0;
     uint16_t* _frame = nullptr;  // kW x kH, big-endian RGB565 (the sprite's order)
     char _name[12] = "";
     bool _ready = false;
     uint32_t _nextFrame = 0, _retryAt = 0, _waveUntil = 0;
 
     bool load(const char* name, uint32_t now);
+    void preloadOne(uint32_t now);
     void nextFrame(uint32_t now);
     static void onLine(gif_draw_tag* d);
 };

@@ -56,14 +56,26 @@ void RobotFace::update(AvatarState state, Emotion expr, bool exprActive, bool po
         if (!load(want, now)) return;
     }
     if (_ready && (int32_t)(now - _nextFrame) >= 0) nextFrame(now);
+    // Quietly bring the busy states into PSRAM, one file every few seconds, only while nothing is switching
+    else if (_ready && strcmp(want, _name) == 0 && (int32_t)(now - _nextPreload) >= 0) preloadOne(now);
 }
 
-bool RobotFace::load(const char* name, uint32_t now) {
+namespace {
+const char* const kHotNames[] = {"idle", "listening", "speaking", "thinking"};
+
+int hotIndex(const char* name) {
+    for (int i = 0; i < 4; i++)
+        if (strcmp(name, kHotNames[i]) == 0) return i;
+    return -1;
+}
+
+// Whole GIF file into PSRAM (the caller frees it), nullptr when missing / too big / no memory
+uint8_t* readGif(const char* name, long& size) {
     char path[48];
     snprintf(path, sizeof(path), "/sdcard/javit/%s.gif", name);
     FILE* f = fopen(path, "rb");
     uint8_t* data = nullptr;
-    long size = 0;
+    size = 0;
     if (f) {
         if (fseek(f, 0, SEEK_END) == 0) size = ftell(f);
         if (size > 0 && (size_t)size <= kMaxFile && fseek(f, 0, SEEK_SET) == 0) data = (uint8_t*)ps_malloc(size);
@@ -73,6 +85,43 @@ bool RobotFace::load(const char* name, uint32_t now) {
         }
         fclose(f);
     }
+    return data;
+}
+}  // namespace
+
+void RobotFace::preloadOne(uint32_t now) {
+    _nextPreload = now + 3000;
+    for (int i = 0; i < kHot; i++) {
+        if (_hot[i]) continue;
+        long size = 0;
+        _hot[i] = readGif(kHotNames[i], size);
+        if (_hot[i]) _hotSize[i] = (size_t)size;
+        else _nextPreload = now + 60000;  // missing file / no memory: do not retry every frame
+        return;
+    }
+    _nextPreload = now + 0x7FFFFFFFu;  // all resident: nothing more to do (about 24 days)
+}
+
+bool RobotFace::load(const char* name, uint32_t now) {
+    char path[48];
+    snprintf(path, sizeof(path), "/sdcard/javit/%s.gif", name);
+    const uint32_t t0 = millis();
+    const int hot = hotIndex(name);
+    uint8_t* data = nullptr;
+    long size = 0;
+    bool owned = true;
+    if (hot >= 0 && _hot[hot]) {  // already resident: no card access
+        data = _hot[hot];
+        size = (long)_hotSize[hot];
+        owned = false;
+    } else {
+        data = readGif(name, size);
+        if (data && hot >= 0) {  // keep a resident copy for the next switch
+            _hot[hot] = data;
+            _hotSize[hot] = (size_t)size;
+            owned = false;
+        }
+    }
     if (!_frame) _frame = (uint16_t*)ps_malloc(kW * kH * sizeof(uint16_t));
     if (!_gif) {
         void* mem = ps_malloc(sizeof(AnimatedGIF));
@@ -81,20 +130,21 @@ bool RobotFace::load(const char* name, uint32_t now) {
     if (data && _frame && _gif) {
         if (_ready) _gif->close();
         _ready = false;
-        free(_file);
+        if (_fileOwned) free(_file);
         _file = data;
+        _fileOwned = owned;
         _gif->begin(GIF_PALETTE_RGB565_BE);
         if (_gif->open(_file, (int)size, onLine)) {
             for (int i = 0; i < kW * kH; i++) _frame[i] = kGifBgSwapped;
             snprintf(_name, sizeof(_name), "%s", name);
             _ready = true;
             _nextFrame = now;
-            Serial.printf("[Robot] %s\n", path);
+            Serial.printf("[Robot] %s (%u ms%s)\n", path, (unsigned)(millis() - t0), owned ? "" : ", resident");
             return true;
         }
-    } else {
-        free(data);
+        if (_fileOwned) _file = nullptr;  // open() failed on the new data: the old file was already released
     }
+    if (data && owned) free(data);
     // keep what is playing (if anything) and try again later
     _retryAt = now + kRetryMs;
     Serial.printf("[Robot] cannot load %s\n", path);
