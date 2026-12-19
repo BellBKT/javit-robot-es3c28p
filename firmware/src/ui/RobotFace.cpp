@@ -95,7 +95,11 @@ void RobotFace::preloadOne(uint32_t now) {
         if (_hot[i]) continue;
         long size = 0;
         _hot[i] = readGif(kHotNames[i], size);
-        if (_hot[i]) _hotSize[i] = (size_t)size;
+        if (_hot[i]) {
+            _hotSize[i] = (size_t)size;
+            Serial.printf("[Robot] resident %s %u KB, free PSRAM %u KB\n", kHotNames[i], (unsigned)(size / 1024),
+                          (unsigned)(ESP.getFreePsram() / 1024));
+        }
         else _nextPreload = now + 60000;  // missing file / no memory: do not retry every frame
         return;
     }

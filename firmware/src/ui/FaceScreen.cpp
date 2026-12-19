@@ -807,20 +807,19 @@ uint32_t FaceScreen::clockSignature(uint32_t now) const {
 // The portrait screensaver (no robot): the 240x240 watch clock, drawn into a square sprite and centred on the black
 // 240x320 screen - 40 px of black above and below.
 void FaceScreen::drawClock(LGFX_Sprite& c) {
+    // The square clock is drawn straight into rows 40-279 of the canvas' own buffer (no second sprite to allocate,
+    // no copy): a 240-px wide canvas is one block of rows, so the middle 240 rows are a 240x240 picture.
     static LGFX_Sprite* sq = nullptr;
-    if (!sq) {
-        sq = new LGFX_Sprite(&c);
-        sq->setColorDepth(16);
-        sq->setPsram(true);
-        if (!sq->createSprite(ui::W, 240)) {
-            delete sq;
-            sq = nullptr;
-        }
-    }
+    static void* bufUsed = nullptr;
+    uint16_t* base = (uint16_t*)c.getBuffer();
     c.fillScreen(ui::BG);
-    if (!sq) return;
+    if (!base) return;
+    if (!sq || bufUsed != base) {
+        sq = new LGFX_Sprite();  // (never deleted: it does not own the buffer; the canvas lives as long as the UI)
+        sq->setBuffer(base + (ui::H - 240) / 2 * ui::W, ui::W, 240, lgfx::rgb565_2Byte);
+        bufUsed = base;
+    }
     drawClockSq(*sq);
-    sq->pushSprite(&c, 0, (ui::H - 240) / 2);
 }
 void FaceScreen::drawClockSq(LGFX_Sprite& c) {
 #else
