@@ -808,7 +808,7 @@ void openCatAudio() {
 void openCatDisplay() {
     gMenu.setup("หน้าจอ & พักหน้าจอ", [](ListScreen& l) {
         const SettingsData s = gSettings.get();
-#if defined(LCD_SQUARE_PANEL)
+#if defined(FACE_WATCH)
         // T236: the home face - the sound-wave circle or the eyes (a tap swaps them, at once)
         l.add("หน้าหลัก", faceThemeLabel(s.faceTheme), []() {
             gSettings.update([](SettingsData& d) { d.faceTheme = (uint8_t)((d.faceTheme + 1) % kFaceThemeCount); });

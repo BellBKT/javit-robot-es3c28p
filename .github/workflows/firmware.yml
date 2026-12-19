@@ -19,6 +19,14 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install platformio
+      - name: Build ES3C28P portrait images (esp32s3p)
+        working-directory: firmware
+        run: |
+          set -o pipefail
+          python tools/make_release.py --board esp32s3p 2>&1 | tee portrait.log || {
+            grep -E "error|Error|undefined reference" portrait.log | head -25 | while IFS= read -r l; do echo "::error::${l:0:380}"; done
+            exit 1
+          }
       - name: Build ES3C28P images
         working-directory: firmware
         run: python tools/make_release.py --board s3

@@ -22,7 +22,11 @@ public:
     void draw(LGFX_Sprite& c, bool subtitle) const;
 
 private:
+#if defined(LCD_PORTRAIT_PANEL)
+    static constexpr int kW = 240, kH = 320;  // the whole screen: the GIF carries its own background
+#else
     static constexpr int kW = 160, kH = 232;
+#endif
 
     AnimatedGIF* _gif = nullptr;
     uint8_t* _file = nullptr;    // the current GIF, whole file in PSRAM

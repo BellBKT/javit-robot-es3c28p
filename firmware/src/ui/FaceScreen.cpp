@@ -5,6 +5,7 @@
 
 #include "FaceScreen.h"
 
+#include <algorithm>
 #include <math.h>
 #include <string.h>
 
@@ -41,7 +42,7 @@ void copyUtf8(char* dst, size_t cap, const char* src) {
     dst[n] = '\0';
 }
 
-#if defined(LCD_SQUARE_PANEL)
+#if defined(FACE_WATCH)
 // T230: the 240x240 panel shows the canvas' centre square x 40-279 (UiManager::present): everything stays inside
 constexpr int kLeft = 0, kRight = 240;  // the canvas is the panel's 240x240
 constexpr int kSubtitleY = 158;  // 3 lines of the 24 px font (26 px apart): a narrow line holds fewer words
@@ -55,6 +56,23 @@ constexpr int kMicX = 24, kMicY = 218;
 constexpr int kGearX = 218, kWifiX = 22, kBellX = 218, kBatteryX = 22;
 constexpr int kGearY = 21, kWifiY = 23, kBellY = 219, kBatteryY = 211;
 constexpr uint32_t kCornersMs = 5000;
+#elif defined(LCD_PORTRAIT_PANEL)
+// The ES3C28P upright, 240x320: the GIF is the whole screen (its top third is free: a title frame, then the dark ring
+// above the robot's head). Top row y 0-28: Wi-Fi, bell | time | battery, gear; the subtitle and the fact box below it
+// (y 30-105, no background - the letters carry a dark outline); the buttons along the bottom, on the pedestal's wings.
+constexpr int kLeft = 0, kRight = 240;
+constexpr int kSubtitleY = 30;
+constexpr int kSubLines = 3, kSubLineH = 25;
+constexpr int kFactsY = 30;
+constexpr int kRadioBtnX = 218, kRadioBtnY = 298;
+constexpr int kLangBtnX = 71, kLangBtnY = 298;
+constexpr int kMicX = 22, kMicY = 298;
+constexpr int kGearX = 224, kWifiX = 16, kBellX = 44, kBatteryX = 140;
+constexpr int kGearY = 14, kWifiY = 14, kBellY = 14, kBatteryY = 14;
+constexpr int kClockX = 92;          // the time (centre), left of the battery
+constexpr int kRadioLineY = 268;     // "now playing", above the pedestal
+constexpr int kHintY = 244;          // the floating hint pill
+constexpr int kGearHit = 22;         // the gear's touch area reaches this far left of its centre
 #else
 constexpr int kLeft = 0, kRight = 320;
 constexpr int kSubtitleY = 174;
@@ -67,12 +85,25 @@ constexpr int kGearX = 302, kWifiX = 19, kBellX = 50, kBatteryX = 260;
 constexpr int kGearY = 15, kWifiY = 15, kBellY = 15, kBatteryY = 15;
 #endif
 constexpr int kTextW = kRight - kLeft;            // T230: the subtitle / fact box width
-#if defined(LCD_SQUARE_PANEL)
+#if defined(FACE_WATCH)
 constexpr float kEyesYIdle = 116.0f;     // T236: the eyes on the 240x240 face - a little above the middle
 constexpr float kEyesYSubtitle = 96.0f;  // ... and clear of the 3-line board message at y 158
+#elif defined(LCD_PORTRAIT_PANEL)
+constexpr float kEyesYIdle = 170.0f;  // only when there are no GIFs on the card: the eyes in the middle
+constexpr float kEyesYSubtitle = 190.0f;
 #else
 constexpr float kEyesYIdle = 112.0f;
 constexpr float kEyesYSubtitle = 90.0f;
+#endif
+#ifndef LCD_PORTRAIT_PANEL
+constexpr int kGearHit = 36;
+constexpr int kHintY = 26;
+#endif
+constexpr bool kFaceWatch =
+#if defined(FACE_WATCH)
+    true;
+#else
+    false;
 #endif
 
 void drawSleepingEyes(LGFX_Sprite& c, int cx, int y, int w, int gap, uint16_t col) {
@@ -351,7 +382,13 @@ void FaceScreen::setExpression(Emotion e, uint32_t holdMs) {
 
 void FaceScreen::onTouch(const TouchEvent& e) {
     _lastActive = millis();
-#if defined(LCD_SQUARE_PANEL)
+#if defined(LCD_PORTRAIT_PANEL)
+    if (_powerSave) {  // the clock screen: any tap wakes it (the watch rule, T230)
+        if (e.type == TouchEvent::Tap && gUi.host()) gUi.host()->uiTap();
+        return;
+    }
+#endif
+#if defined(FACE_WATCH)
     // Power save (dim clock face): any tap wakes the screen immediately — do not mute the mic via onMic or wait for
     // a second tap via cornersVisible().
     if (_powerSave) {
@@ -408,13 +445,18 @@ void FaceScreen::onTouch(const TouchEvent& e) {
     }
     return;
 #endif
-    const bool gear = e.startX >= kGearX - 36 && e.startY <= 56;
+    const bool gear = e.startX >= kGearX - kGearHit && e.startY <= 56;
     const bool mic = e.startX <= kMicX + 24 && e.startY >= kMicY - 26 && _micShown;
     const bool bell = e.startX >= kBellX - 16 && e.startX <= kBellX + 22 && e.startY <= 36 && _bellShown;
     const bool radioBtn = e.startX >= kRadioBtnX - 22 && e.startY >= kRadioBtnY - 26 && _radioBtnShown;
-    const bool langBtn = e.startX >= kLangBtnX - 20 && e.startX < kRadioBtnX - 22 && e.startY >= kLangBtnY - 26 && _langBtnShown;
+    const bool langBtn = e.startX >= kLangBtnX - 20 && e.startX < std::min(kRadioBtnX - 22, kLangBtnX + 20) &&
+                         e.startY >= kLangBtnY - 26 && _langBtnShown;
+#if defined(LCD_PORTRAIT_PANEL)
+    const bool radioBar = e.startY >= kRadioLineY - 14 && e.startY <= kRadioLineY + 14 && _radioShown;
+#else
     const bool radioBar = e.startY >= 204 && e.startX > kMicX + 24 &&
                           e.startX < (_langBtnShown ? kLangBtnX - 20 : kRadioBtnX - 22) && _radioShown;
+#endif
     if (e.type == TouchEvent::Tap) {
         if (gear) {
             if (_openMenu) _openMenu();
@@ -470,7 +512,7 @@ void FaceScreen::tick(uint32_t now, float dt) {
         _subtitleVisible = _render[0] && (_textForever || _textTimer.active(now));
         // T230 (the user): no conversation subtitles on the 240x240 face - only the board's own messages (setup,
         // errors, hints: role 's'); the fact box still pops up with the numbers the AI says
-        if (UiManager::kSquarePanel && _renderRole != 's') _subtitleVisible = false;
+        if (kFaceWatch && _renderRole != 's') _subtitleVisible = false;
     }
     if (newTurn) _facts.reset();
     if (relayout) {
@@ -484,7 +526,7 @@ void FaceScreen::tick(uint32_t now, float dt) {
     }
     _facts.tick(now);
 
-#if defined(LCD_SQUARE_PANEL)
+#if defined(FACE_WATCH)
     if (_eyesFace) {  // T236: the eyes (the subtitle - board messages only - sits under them)
         tickEyes(now, dt, expr, exprActive, _subtitleVisible ? kEyesYSubtitle : kEyesYIdle);
         return;
@@ -571,7 +613,7 @@ static void dimBox(LGFX_Sprite& c, int x, int y, int w, int h, int keep) {
 }
 
 /** T230: the subtitle font - the 24 px one on the 240x240 panel (3 lines), the 28 px one elsewhere (2 lines). */
-static const lgfx::IFont* subtitleFont() { return UiManager::kSquarePanel ? gUi.thai20() : gUi.thai26(); }
+static const lgfx::IFont* subtitleFont() { return kFaceWatch || UiManager::kPortrait ? gUi.thai20() : gUi.thai26(); }
 
 void FaceScreen::layout() {
     const lgfx::IFont* font = subtitleFont();  // a MultiFont: the width of a glyph of any script it can show
@@ -666,7 +708,9 @@ void FaceScreen::drawStatus(LGFX_Sprite& c, const UiStatus& s) {
     }
 
     // the clock: Oswald, equal-width digits (nothing moves when a minute changes)
-#if !defined(LCD_SQUARE_PANEL)  // T230: the 240x240 face shows only the four corner icons
+#if defined(LCD_PORTRAIT_PANEL)
+    if (s.clock[0]) bigfont::draw(c, ClockText20, s.clock, kClockX, cy, 1, ui::TEXT, true);
+#elif !defined(FACE_WATCH)  // T230: the 240x240 face shows only the four corner icons
     if (s.clock[0]) bigfont::draw(c, ClockText28, s.clock, ui::W / 2, cy, 1, ui::TEXT, true);
 #endif
 
@@ -694,7 +738,9 @@ void FaceScreen::drawStatus(LGFX_Sprite& c, const UiStatus& s) {
     char buf[8];
     if (usb) snprintf(buf, sizeof(buf), "USB");
     else snprintf(buf, sizeof(buf), "%d%%", pct);
-#if defined(LCD_SQUARE_PANEL)
+#if defined(LCD_PORTRAIT_PANEL)
+    bigfont::draw(c, ClockText20, buf, bx + 20, cy, 0, usb ? ui::OK : ui::TEXT, true);  // right of the icon
+#elif defined(FACE_WATCH)
     // Show battery % (or USB) right below the icon inside the bottom-left corner glass tab
     const uint16_t pctCol = (usb || charging) ? ui::OK : (pct > 20 ? ui::TEXT : ui::ERR);
     bigfont::draw(c, ClockText20, buf, bx, kBatteryY + 18, 1, pctCol, true);
@@ -703,7 +749,7 @@ void FaceScreen::drawStatus(LGFX_Sprite& c, const UiStatus& s) {
 #endif
 
     const bool attention = _state == AVATAR_SETUP && (_now / 600) % 2;
-    drawGear(c, kGearX, kGearY, attention ? ui::ACCENT : (UiManager::kSquarePanel ? ui::TEXT : ui::DIM));
+    drawGear(c, kGearX, kGearY, attention ? ui::ACCENT : (kFaceWatch ? ui::TEXT : ui::DIM));
 }
 
 // Lightweight fingerprint of what drawClock() renders: allows uiTask to skip redraws + SPI pushes
@@ -757,7 +803,29 @@ uint32_t FaceScreen::clockSignature(uint32_t now) const {
 
 // Power save: 7 clock themes (T129 / T135 / T136) in one neon colour the user picks: the clock as big as the screen
 // allows, no "พูดหรือแตะเพื่อปลุก" line, nothing drifts (the user: text moving every minute looked broken)
+#if defined(LCD_PORTRAIT_PANEL)
+// The portrait screensaver (no robot): the 240x240 watch clock, drawn into a square sprite and centred on the black
+// 240x320 screen - 40 px of black above and below.
 void FaceScreen::drawClock(LGFX_Sprite& c) {
+    static LGFX_Sprite* sq = nullptr;
+    if (!sq) {
+        sq = new LGFX_Sprite(&c);
+        sq->setColorDepth(16);
+        sq->setPsram(true);
+        if (!sq->createSprite(ui::W, 240)) {
+            delete sq;
+            sq = nullptr;
+        }
+    }
+    c.fillScreen(ui::BG);
+    if (!sq) return;
+    drawClockSq(*sq);
+    sq->pushSprite(&c, 0, (ui::H - 240) / 2);
+}
+void FaceScreen::drawClockSq(LGFX_Sprite& c) {
+#else
+void FaceScreen::drawClock(LGFX_Sprite& c) {
+#endif
     static const char* const kMonths[] = {"มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน",
                                           "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"};
     static const char* const kShortMonths[] = {"ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.",
@@ -815,7 +883,7 @@ void FaceScreen::drawClock(LGFX_Sprite& c) {
             if (st.wxPm25 >= 0) snprintf(wxLine, sizeof(wxLine), "%.0f°C %s • PM2.5 %d", st.wxTemp, wx::describe(st.wxCode), (int)st.wxPm25);
             else snprintf(wxLine, sizeof(wxLine), "%.0f°C %s • ชื้น %d%%", st.wxTemp, wx::describe(st.wxCode), (int)st.wxHumidity);
         }
-        const int cy = ui::H / 2;
+        const int cy = 240 / 2;  // the watch faces are 240x240 (on the portrait build they are drawn into a square sprite)
         switch (theme) {
             case 0:  // digital + weather
                 seg7::hhmm(c, hh, mm, cx, 58, 40, 78, 8, P, U, colon);
@@ -1224,7 +1292,7 @@ void FaceScreen::drawLangButton(LGFX_Sprite& c, int cx, int cy) {
     });
 }
 
-#if defined(LCD_SQUARE_PANEL)
+#if defined(FACE_WATCH)
 namespace {
 aa::Icon gCornerTab[4] = {aa::Icon(64, 64), aa::Icon(64, 64), aa::Icon(64, 64), aa::Icon(64, 64)};
 }
@@ -1257,7 +1325,7 @@ void FaceScreen::draw(LGFX_Sprite& c) {
         drawClock(c);
         return;
     }
-#if defined(LCD_SQUARE_PANEL)
+#if defined(FACE_WATCH)
     if (_eyesFace) {  // T236
         c.fillScreen(ui::BG);
         _eyes.draw(c);
@@ -1282,7 +1350,7 @@ void FaceScreen::draw(LGFX_Sprite& c) {
         showHint = _hint[0] && _hintTimer.active(_now);
         if (showHint) memcpy(hint, _hint, sizeof(hint));
     }
-#if defined(LCD_SQUARE_PANEL)
+#if defined(FACE_WATCH)
     // T230: no buttons on the face (PWR = mic, a swipe = the player); the four corner icons only after a tap
     _radioBtnShown = _micShown = _radioShown = false;
     _bellShown = cornersVisible() && (bool)_openAlerts;
@@ -1299,15 +1367,29 @@ void FaceScreen::draw(LGFX_Sprite& c) {
     drawStatus(c, status);
     {
 #endif
-    _radioBtnShown = _openRadio && !_subtitleVisible;
+    // portrait: the subtitle is at the top, so the bottom row of buttons stays
+    const bool bottomFree = UiManager::kPortrait || !_subtitleVisible;
+    _radioBtnShown = _openRadio && bottomFree;
     if (_radioBtnShown) drawRadioButton(c, kRadioBtnX, kRadioBtnY, status.radio[0] != '\0');
-    _langBtnShown = _openLang && !_subtitleVisible;  // T238
+    _langBtnShown = _openLang && bottomFree;  // T238
     if (_langBtnShown) drawLangButton(c, kLangBtnX, kLangBtnY);
 
-    _micShown = !_subtitleVisible;
+    _micShown = bottomFree;
     if (_micShown) drawMic(c, kMicX, kMicY, status.muted, !status.muted && _state == AVATAR_LISTENING);
 
-    _radioShown = status.radio[0] && !_subtitleVisible;
+    _radioShown = status.radio[0] && bottomFree;
+#if defined(LCD_PORTRAIT_PANEL)
+    if (status.radio[0]) {  // "now playing": its own line above the pedestal, dark outline instead of a background
+        drawRadioIcon(c, 16, kRadioLineY, ui::ACCENT);
+        c.setFont(gUi.thai20());
+        for (int k = 0; k < 4; k++) {
+            c.setTextColor(ui::BG);
+            c.setTextDatum(textdatum_t::middle_left);
+            c.drawString(status.radio, 32 + (k & 1 ? 1 : -1), kRadioLineY + (k & 2 ? 1 : -1));
+        }
+        gUi.drawFitted(c, status.radio, 32, kRadioLineY, kRight - 40, gUi.thai20(), ui::TEXT, textdatum_t::middle_left);
+    }
+#else
     if (status.radio[0] && !_subtitleVisible) {  // Internet radio: what is playing, between the mic and the buttons
         drawRadioIcon(c, kMicX + 34, 218, ui::ACCENT);
         const int rightStop = _langBtnShown    ? (kLangBtnX - 22)
@@ -1316,11 +1398,12 @@ void FaceScreen::draw(LGFX_Sprite& c) {
         const int left = kMicX + 48;
         gUi.drawFitted(c, status.radio, left, 220, rightStop - left, gUi.thai20(), ui::DIM, textdatum_t::middle_left);
     }
+#endif
     }  // the status row and the buttons (not on the 240x240 face)
 
     // T226: one at a time - while the fact box is up the subtitle steps aside, it comes back when the box has faded
     if (_subtitleVisible && _lineCount > 0 && !_facts.visible()) {
-#if !defined(LCD_SQUARE_PANEL)
+#if !defined(FACE_WATCH) && !defined(LCD_PORTRAIT_PANEL)
         c.fillRect(0, kSubtitleY - 4, ui::W, ui::H - kSubtitleY + 4, ui::BG);
 #endif
         c.setFont(subtitleFont());
@@ -1331,13 +1414,17 @@ void FaceScreen::draw(LGFX_Sprite& c) {
             memcpy(line, _render + _lines[i].start, _lines[i].len);
             line[_lines[i].len] = '\0';
             const int ly = kSubtitleY + i * kSubLineH;
-#if defined(LCD_SQUARE_PANEL)
+#if defined(FACE_WATCH)
             // T230: the text is a layer over the sound-wave circle - a see-through dark band behind each line and a
             // shadow under the letters instead of a black block
             const int tw = c.textWidth(line);
             dimBox(c, ui::W / 2 - tw / 2 - 10, ly - 1, tw + 20, kSubLineH, 70);
             c.setTextColor(ui::BG);
             c.drawString(line, ui::W / 2 + 1, ly + 1);
+#elif defined(LCD_PORTRAIT_PANEL)
+            // no background box (the user): the letters sit straight on the picture, a dark outline keeps them readable
+            c.setTextColor(ui::BG);
+            for (int k = 0; k < 4; k++) c.drawString(line, ui::W / 2 + (k & 1 ? 1 : -1), ly + (k & 2 ? 1 : -1));
 #endif
             c.setTextColor(textCol);
             c.drawString(line, ui::W / 2, ly);
@@ -1353,9 +1440,9 @@ void FaceScreen::draw(LGFX_Sprite& c) {
         c.setFont(gUi.thai20());
         const int w = c.textWidth(hint) + 24;
         const int x = (ui::W - w) / 2;
-        c.fillSmoothRoundRect(x, 26, w, 26, 13, ui::PANEL_HI);
+        c.fillSmoothRoundRect(x, kHintY, w, 26, 13, ui::PANEL_HI);
         c.setTextColor(ui::TEXT);
         c.setTextDatum(textdatum_t::middle_center);
-        c.drawString(hint, ui::W / 2, 39);
+        c.drawString(hint, ui::W / 2, kHintY + 13);
     }
 }

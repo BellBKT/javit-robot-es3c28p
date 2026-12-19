@@ -4,7 +4,7 @@
 
 #include "RobotFace.h"
 
-#if !defined(LCD_SQUARE_PANEL)
+#if !defined(FACE_WATCH)
 
 #include <AnimatedGIF.h>
 #include <Arduino.h>
@@ -125,9 +125,14 @@ void RobotFace::onLine(gif_draw_tag* d) {
 }
 
 void RobotFace::draw(LGFX_Sprite& c, bool subtitle) const {
+#if defined(LCD_PORTRAIT_PANEL)
+    (void)subtitle;  // the subtitle sits in the free top of the picture: the robot never moves
+    c.pushImage(0, 0, kW, kH, (const lgfx::swap565_t*)_frame);
+#else
     c.fillScreen(kGifBg);
     // the subtitle band covers the bottom of the screen: lift the robot so that the face stays visible
     c.pushImage((ui::W - kW) / 2, subtitle ? -24 : 4, kW, kH, (const lgfx::swap565_t*)_frame);
+#endif
 }
 
-#endif  // !LCD_SQUARE_PANEL
+#endif  // !FACE_WATCH
