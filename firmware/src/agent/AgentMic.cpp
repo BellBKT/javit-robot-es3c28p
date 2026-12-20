@@ -161,7 +161,7 @@ void AgentController::nameHeardNow(uint32_t now) {
     _wakeHeard = false;
     _wakeVoiced = 0;
     _gateOffUntil = now + AGENT_NAME_GATE_GRACE_MS;
-    _followUp.arm(now, AGENT_FOLLOWUP_MS);
+    _followUp.arm(now, 4000);  // 4 s to speak the command right after calling the wake word
     noteActivity();
     _face->setHint("ฟังอยู่", 1200);
 }
