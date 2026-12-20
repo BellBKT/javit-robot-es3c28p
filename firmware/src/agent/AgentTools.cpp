@@ -454,14 +454,14 @@ void AgentTools::addDeclarations(JsonArray tools, ToolBehavior b, bool googleSea
     // T248 (the user, Spotpear 1.54: "it said the window was closed, it was not") - what is on the screen, closing it,
     // opening settings; and every setting the console / Studio can change (not the Wi-Fi password / API key)
     static const char* const kScreenActions[] = {"status", "close", "open", nullptr};
-    static const char* const kScreenTargets[] = {"settings", "radio", "language", nullptr};
+    static const char* const kScreenTargets[] = {"settings", "radio", "language", "home", "robot", "classic", nullptr};
     static const Param scr[] = {
         {"action", "STRING", "status = what it shows now (check before saying a window is open or closed)", true,
          kScreenActions},
-        {"target", "STRING", "open: settings (the settings window) / radio (player) / language (translation etc.)", false,
+        {"target", "STRING", "open: settings / radio / language / home / robot (GIF face) / classic (line-art face)", false,
          kScreenTargets},
     };
-    box(d, b, "screen", "What the screen shows; close it (home face) or open a window. Check before saying it is.", scr, 2);
+    box(d, b, "screen", "What the screen shows; open window or switch home face mode (robot/classic). Check before saying it is.", scr, 2);
     static const char* const kSettingsActions[] = {"get", "set", nullptr};
     static const Param stg[] = {
         {"action", "STRING", "get = every setting, its value and what it takes; set = change one", true, kSettingsActions},

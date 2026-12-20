@@ -2941,6 +2941,16 @@ static void setupAssistantHooks() {
             r["status"] = gScreenAtRoot ? "the home face is already showing" : "closed: the home face shows now";
             return nullptr;
         }
+        if (!strcmp(target, "robot") || !strcmp(target, "gif") ||
+            !strcmp(target, "classic") || !strcmp(target, "lineart") || !strcmp(target, "art")) {
+            const bool toRobot = !strcmp(target, "robot") || !strcmp(target, "gif");
+            handleSet("facetheme", toRobot ? "robot" : "classic");
+            c.type = UiCommand::Home;
+            postUi(c);
+            r["facetheme"] = toRobot ? "robot" : "classic";
+            r["status"] = toRobot ? "switched to robot GIF face mode" : "switched to classic line-art face mode";
+            return nullptr;
+        }
         c.type = UiCommand::Open;
         if (!strcmp(target, "settings")) {
 #if defined(BOARD_SP154)
@@ -2955,7 +2965,7 @@ static void setupAssistantHooks() {
         } else if (!strcmp(target, "radio") || !strcmp(target, "language")) {
             strlcpy(c.text, target, sizeof(c.text));
         } else {
-            return "target must be settings, radio, language or home";
+            return "target must be settings, radio, language, home, robot or classic";
         }
         postUi(c);
         r["status"] = "opened";
