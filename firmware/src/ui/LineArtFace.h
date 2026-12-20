@@ -23,6 +23,8 @@ public:
 
     void update(AvatarState state, float micLevel, float speechLevel, uint32_t now);
     bool ready() const { return _base != nullptr; }
+    /** Free the base picture in PSRAM (Robot GIF mode does not need it). */
+    void release();
     void draw(LGFX_Sprite& c) const;
     /// Standby HUD in the text area (y 204..274): a radar, a level wave and "JAVIT SYSTEM ONLINE / state". The caller
     /// draws it only while no conversation text is shown, so the two never overlap. Lines only: no buffer.

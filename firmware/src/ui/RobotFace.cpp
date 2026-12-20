@@ -13,6 +13,8 @@
 
 #include <new>
 
+#include "../system/Storage.h"
+
 namespace {
 constexpr uint16_t kGifBg = 0x0863;             // (10,14,26): the GIFs' own background
 constexpr uint16_t kGifBgSwapped = 0x6308;      // the same, in the frame buffer's byte order
@@ -63,6 +65,7 @@ void RobotFace::update(AvatarState state, Emotion expr, bool exprActive, bool po
 // kept four files resident (2.4 MB) and left the board with 189 KB of PSRAM free.
 namespace {
 void* gifOpen(const char* path, int32_t* size) {
+    Storage::SdGuard guard;
     FILE* f = fopen(path, "rb");
     if (!f) return nullptr;
     fseek(f, 0, SEEK_END);
@@ -71,14 +74,18 @@ void* gifOpen(const char* path, int32_t* size) {
     return f;
 }
 void gifClose(void* h) {
-    if (h) fclose((FILE*)h);
+    if (!h) return;
+    Storage::SdGuard guard;
+    fclose((FILE*)h);
 }
 int32_t gifRead(GIFFILE* g, uint8_t* buf, int32_t len) {
+    Storage::SdGuard guard;
     const int32_t n = (int32_t)fread(buf, 1, (size_t)len, (FILE*)g->fHandle);
     g->iPos += n;
     return n;
 }
 int32_t gifSeek(GIFFILE* g, int32_t pos) {
+    Storage::SdGuard guard;
     if (fseek((FILE*)g->fHandle, pos, SEEK_SET) != 0) return g->iPos;
     g->iPos = pos;
     return pos;
@@ -90,7 +97,11 @@ bool RobotFace::load(const char* name, uint32_t now) {
     snprintf(path, sizeof(path), "/sdcard/javit/%s.gif", name);
     const uint32_t t0 = millis();
     struct stat st;
-    const bool exists = stat(path, &st) == 0 && st.st_size > 0;
+    bool exists = false;
+    {
+        Storage::SdGuard guard;
+        exists = stat(path, &st) == 0 && st.st_size > 0;
+    }
     if (!_frame) _frame = (uint16_t*)ps_malloc(kW * kH * sizeof(uint16_t));
     if (!_gif) {
         void* mem = ps_malloc(sizeof(AnimatedGIF));
@@ -99,6 +110,7 @@ bool RobotFace::load(const char* name, uint32_t now) {
     if (exists && _frame && _gif) {  // (a missing file keeps the current animation playing)
         if (_ready) _gif->close();
         _ready = false;
+        _name[0] = '\0';
         _gif->begin(GIF_PALETTE_RGB565_BE);
         if (_gif->open(path, gifOpen, gifClose, gifRead, gifSeek, onLine)) {
             for (int i = 0; i < kW * kH; i++) _frame[i] = kGifBgSwapped;

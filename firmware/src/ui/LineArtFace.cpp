@@ -9,6 +9,8 @@
 #include <Arduino.h>
 #include <sys/stat.h>
 
+#include "../system/Storage.h"
+
 namespace {
 constexpr uint32_t kRetryMs = 3000;      // the card may not be mounted yet at boot
 constexpr uint32_t kBlinkMs = 180;       // lids down and up
@@ -18,6 +20,7 @@ float clamp01(float v) { return v < 0 ? 0 : (v > 1 ? 1 : v); }
 void LineArtFace::load(uint32_t now) {
     _retryAt = now + kRetryMs;
     const char* path = "/sdcard/javit/lineart.565";
+    Storage::SdGuard guard;
     struct stat st;
     if (stat(path, &st) != 0 || (size_t)st.st_size != lineart::kFileBytes) return;  // missing / not this picture
     uint16_t* buf = (uint16_t*)ps_malloc(lineart::kFileBytes);
@@ -31,6 +34,14 @@ void LineArtFace::load(uint32_t now) {
     fclose(f);
     _base = buf;
     Serial.printf("[Art] %s loaded (%u KB)\n", path, (unsigned)(lineart::kFileBytes / 1024));
+}
+
+void LineArtFace::release() {
+    if (_base) {
+        free(_base);
+        _base = nullptr;
+    }
+    _retryAt = 0;
 }
 
 void LineArtFace::update(AvatarState state, float micLevel, float speechLevel, uint32_t now) {

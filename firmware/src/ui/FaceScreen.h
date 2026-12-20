@@ -59,10 +59,13 @@ public:
 #endif
         _eyes.setColor(c);
     }
-    /** T236 (240x240 face): 0 the sound-wave circle, 1 the eyes (Settings::faceTheme). Other boards: always the eyes. */
+    /** T236 (240x240 face): 0 the sound-wave circle, 1 the eyes (Settings::faceTheme).
+     *  Portrait ES3C28P: 0 Classic (LineArtFace / lineart.565), 1 Robot (RobotFace / GIF stream). */
     void setFaceTheme(uint8_t t) {
 #if defined(FACE_WATCH)
         _eyesFace = t == 1;
+#elif defined(LCD_PORTRAIT_PANEL)
+        _faceTheme = t == 1 ? 1 : 0;
 #else
         (void)t;
 #endif
@@ -117,7 +120,8 @@ private:
     RobotFace _robot;  // JAVIT: GIFs from the SD card, the eyes when there are none
 #endif
 #if defined(LCD_PORTRAIT_PANEL)
-    LineArtFace _art;  // the line-art JAVIT (one picture + effects); the GIF robot only when its file is missing
+    LineArtFace _art;  // the line-art JAVIT (one picture + effects); the GIF robot only when its file is missing or selected
+    volatile uint8_t _faceTheme = 0;  // 0 = Classic (LineArtFace), 1 = Robot (RobotFace GIF)
     bool artMode() const { return _art.ready(); }
 #else
     static constexpr bool artMode() { return false; }

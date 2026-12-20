@@ -809,8 +809,8 @@ void openCatAudio() {
 void openCatDisplay() {
     gMenu.setup("หน้าจอ & พักหน้าจอ", [](ListScreen& l) {
         const SettingsData s = gSettings.get();
-#if defined(FACE_WATCH)
-        // T236: the home face - the sound-wave circle or the eyes (a tap swaps them, at once)
+#if defined(FACE_WATCH) || defined(LCD_PORTRAIT_PANEL)
+        // T236 / JAVIT portrait: swap the home face mode at once (Classic Line-art <-> Robot GIF on portrait)
         l.add("หน้าหลัก", faceThemeLabel(s.faceTheme), []() {
             gSettings.update([](SettingsData& d) { d.faceTheme = (uint8_t)((d.faceTheme + 1) % kFaceThemeCount); });
             gMenu.rebuild();

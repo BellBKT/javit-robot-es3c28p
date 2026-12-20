@@ -563,9 +563,17 @@ void FaceScreen::tick(uint32_t now, float dt) {
     _orb.update(now, dt);
 #else
 #if defined(LCD_PORTRAIT_PANEL)
-    _art.update(_state, _micLevel, _speechLevel, now);
-    if (_art.ready()) _robot.release();  // the picture is enough: give the GIF robot's memory back
-    else _robot.update(_state, expr, exprActive, _pokePending, now);
+    if (_faceTheme == 1) {
+        // Robot Mode (GIF stream): release line-art first, fall back to line-art if GIF cannot load
+        _art.release();
+        _robot.update(_state, expr, exprActive, _pokePending, now);
+        if (!_robot.ready()) _art.update(_state, _micLevel, _speechLevel, now);
+    } else {
+        // Classic Mode (LineArtFace): release GIF when line-art is ready, fall back to GIF if lineart.565 is missing
+        _art.update(_state, _micLevel, _speechLevel, now);
+        if (_art.ready()) _robot.release();
+        else _robot.update(_state, expr, exprActive, _pokePending, now);
+    }
 #else
     _robot.update(_state, expr, exprActive, _pokePending, now);
 #endif
