@@ -275,6 +275,13 @@ void UiManager::mapTouch(int16_t rx, int16_t ry, int16_t& x, int16_t& y) const {
     // (239 - panel x, 319 - panel y) of the panel's rotation 0; rotation 2 (upside down) turns the panel again, so
     // there the raw point is the canvas point. The landscape calibration / transform do not apply.
     {
+        if (_cal.valid && _cal.rotation == (_rotation | 0x10)) {  // calibrated on this screen (settings -> touch)
+            const float fx = (_cal.xAxis ? ry : rx) * _cal.xScale + _cal.xOffset;
+            const float fy = (_cal.yAxis ? ry : rx) * _cal.yScale + _cal.yOffset;
+            x = (int16_t)constrain((int)lroundf(fx), 0, ui::W - 1);
+            y = (int16_t)constrain((int)lroundf(fy), 0, ui::H - 1);
+            return;
+        }
         const int px = constrain((int)rx, 0, ui::W - 1), py = constrain((int)ry, 0, ui::H - 1);
         x = (int16_t)(_rotation == 3 ? px : ui::W - 1 - px);
         y = (int16_t)(_rotation == 3 ? py : ui::H - 1 - py);

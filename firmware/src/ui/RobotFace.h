@@ -19,6 +19,8 @@ class RobotFace {
 public:
     void update(AvatarState state, Emotion expr, bool exprActive, bool poke, uint32_t now);
     bool ready() const { return _ready; }
+    /** Free the frame buffer and the decoder (the line-art face does not need them). */
+    void release();
     void draw(LGFX_Sprite& c, bool subtitle) const;
 
 private:
@@ -29,7 +31,6 @@ private:
 #endif
 
     AnimatedGIF* _gif = nullptr;
-    uint8_t* _file = nullptr;    // the current GIF, whole file in PSRAM
     uint16_t* _frame = nullptr;  // kW x kH, big-endian RGB565 (the sprite's order)
     char _name[12] = "";
     bool _ready = false;

@@ -215,6 +215,22 @@ uint64_t Storage::usedBytes() const {
 volatile uint32_t Storage::s_errors = 0;
 volatile bool Storage::s_forceRemount = false;
 
+static SemaphoreHandle_t s_sdMutex = nullptr;
+static portMUX_TYPE s_sdMutexInit = portMUX_INITIALIZER_UNLOCKED;
+
+void Storage::lockSd() {
+    if (!s_sdMutex) {
+        portENTER_CRITICAL(&s_sdMutexInit);
+        if (!s_sdMutex) s_sdMutex = xSemaphoreCreateRecursiveMutex();
+        portEXIT_CRITICAL(&s_sdMutexInit);
+    }
+    if (s_sdMutex) xSemaphoreTakeRecursive(s_sdMutex, portMAX_DELAY);
+}
+
+void Storage::unlockSd() {
+    if (s_sdMutex) xSemaphoreGiveRecursive(s_sdMutex);
+}
+
 void Storage::reportError() { s_errors = s_errors + 1; }
 
 void Storage::requestRemount() {
@@ -230,6 +246,7 @@ void Storage::poll(uint32_t now) {
     if (!sector) return;
     const bool forced = s_forceRemount;
     s_forceRemount = false;
+    SdGuard guard;
     if (!forced && SD_MMC.readRAW(sector, 0)) {
         _failedTries = 0;
         _nextCheck = now + 2000;

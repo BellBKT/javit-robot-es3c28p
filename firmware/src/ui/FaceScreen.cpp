@@ -73,6 +73,9 @@ constexpr int kClockX = 92;          // the time (centre), left of the battery
 constexpr int kRadioLineY = 268;     // "now playing", above the pedestal
 constexpr int kHintY = 244;          // the floating hint pill
 constexpr int kGearHit = 22;         // the gear's touch area reaches this far left of its centre
+// line-art face: the picture ends at LineArtFace::kBottom, the text sits under it (3 lines), the radio title shares the button row
+constexpr int kArtSubY = LineArtFace::kBottom + 4, kArtSubLines = 3, kArtSubLineH = 25;
+constexpr int kArtRadioLineY = 298;
 #else
 constexpr int kLeft = 0, kRight = 320;
 constexpr int kSubtitleY = 174;
@@ -452,7 +455,8 @@ void FaceScreen::onTouch(const TouchEvent& e) {
     const bool langBtn = e.startX >= kLangBtnX - 20 && e.startX < std::min(kRadioBtnX - 22, kLangBtnX + 20) &&
                          e.startY >= kLangBtnY - 26 && _langBtnShown;
 #if defined(LCD_PORTRAIT_PANEL)
-    const bool radioBar = e.startY >= kRadioLineY - 14 && e.startY <= kRadioLineY + 14 && _radioShown;
+    const bool radioBar = e.startY >= radioLineY() - 14 && e.startY <= radioLineY() + 14 &&
+                          (!artMode() || (e.startX > kLangBtnX + 20 && e.startX < kRadioBtnX - 22)) && _radioShown;
 #else
     const bool radioBar = e.startY >= 204 && e.startX > kMicX + 24 &&
                           e.startX < (_langBtnShown ? kLangBtnX - 20 : kRadioBtnX - 22) && _radioShown;
@@ -558,7 +562,21 @@ void FaceScreen::tick(uint32_t now, float dt) {
     }
     _orb.update(now, dt);
 #else
+#if defined(LCD_PORTRAIT_PANEL)
+    if (_faceTheme == 1) {
+        // Robot Mode (GIF stream): release line-art first, fall back to line-art if GIF cannot load
+        _art.release();
+        _robot.update(_state, expr, exprActive, _pokePending, now);
+        if (!_robot.ready()) _art.update(_state, _micLevel, _speechLevel, now);
+    } else {
+        // Classic Mode (LineArtFace): release GIF when line-art is ready, fall back to GIF if lineart.565 is missing
+        _art.update(_state, _micLevel, _speechLevel, now);
+        if (_art.ready()) _robot.release();
+        else _robot.update(_state, expr, exprActive, _pokePending, now);
+    }
+#else
     _robot.update(_state, expr, exprActive, _pokePending, now);
+#endif
     tickEyes(now, dt, expr, exprActive, _subtitleVisible ? kEyesYSubtitle : kEyesYIdle);
 #endif
 }
@@ -615,6 +633,20 @@ static void dimBox(LGFX_Sprite& c, int x, int y, int w, int h, int keep) {
 /** T230: the subtitle font - the 24 px one on the 240x240 panel (3 lines), the 28 px one elsewhere (2 lines). */
 static const lgfx::IFont* subtitleFont() { return kFaceWatch || UiManager::kPortrait ? gUi.thai20() : gUi.thai26(); }
 
+#if defined(LCD_PORTRAIT_PANEL)
+int FaceScreen::subY() const { return artMode() ? kArtSubY : kSubtitleY; }
+int FaceScreen::subLines() const { return artMode() ? kArtSubLines : kSubLines; }
+int FaceScreen::subLineH() const { return artMode() ? kArtSubLineH : kSubLineH; }
+int FaceScreen::factsY() const { return artMode() ? kArtSubY : kFactsY; }
+int FaceScreen::radioLineY() const { return artMode() ? kArtRadioLineY : kRadioLineY; }
+#else
+int FaceScreen::subY() const { return kSubtitleY; }
+int FaceScreen::subLines() const { return kSubLines; }
+int FaceScreen::subLineH() const { return kSubLineH; }
+int FaceScreen::factsY() const { return kFactsY; }
+int FaceScreen::radioLineY() const { return 0; }
+#endif
+
 void FaceScreen::layout() {
     const lgfx::IFont* font = subtitleFont();  // a MultiFont: the width of a glyph of any script it can show
     const size_t len = strlen(_render);
@@ -624,7 +656,7 @@ void FaceScreen::layout() {
         font->updateFontMetric(&m, (uint16_t)cp);
         return m.x_advance;
     });
-    const size_t first = lines.size() > (size_t)kSubLines ? lines.size() - kSubLines : 0;
+    const size_t first = lines.size() > (size_t)subLines() ? lines.size() - (size_t)subLines() : 0;
     _lineCount = 0;
     for (size_t i = first; i < lines.size(); i++) {
         _lines[_lineCount++] = Line{(uint16_t)lines[i].start, (uint16_t)lines[i].len};
@@ -807,20 +839,19 @@ uint32_t FaceScreen::clockSignature(uint32_t now) const {
 // The portrait screensaver (no robot): the 240x240 watch clock, drawn into a square sprite and centred on the black
 // 240x320 screen - 40 px of black above and below.
 void FaceScreen::drawClock(LGFX_Sprite& c) {
+    // The square clock is drawn straight into rows 40-279 of the canvas' own buffer (no second sprite to allocate,
+    // no copy): a 240-px wide canvas is one block of rows, so the middle 240 rows are a 240x240 picture.
     static LGFX_Sprite* sq = nullptr;
-    if (!sq) {
-        sq = new LGFX_Sprite(&c);
-        sq->setColorDepth(16);
-        sq->setPsram(true);
-        if (!sq->createSprite(ui::W, 240)) {
-            delete sq;
-            sq = nullptr;
-        }
-    }
+    static void* bufUsed = nullptr;
+    uint16_t* base = (uint16_t*)c.getBuffer();
     c.fillScreen(ui::BG);
-    if (!sq) return;
+    if (!base) return;
+    if (!sq || bufUsed != base) {
+        sq = new LGFX_Sprite();  // (never deleted: it does not own the buffer; the canvas lives as long as the UI)
+        sq->setBuffer(base + (ui::H - 240) / 2 * ui::W, ui::W, 240, lgfx::rgb565_2Byte);
+        bufUsed = base;
+    }
     drawClockSq(*sq);
-    sq->pushSprite(&c, 0, (ui::H - 240) / 2);
 }
 void FaceScreen::drawClockSq(LGFX_Sprite& c) {
 #else
@@ -1333,6 +1364,14 @@ void FaceScreen::draw(LGFX_Sprite& c) {
         _orb.draw(c);  // (paints its own nebula background - the user: not plain black)
     }
 #else
+#if defined(LCD_PORTRAIT_PANEL)
+    if (_art.ready()) {
+        c.fillScreen(0);  // the picture's own black
+        _art.draw(c);
+        // standby HUD only while the text area is free (no subtitle, no fact box)
+        if (!(_subtitleVisible && _lineCount > 0) && !_facts.visible()) _art.drawHud(c, gUi.thai20());
+    } else
+#endif
     if (_robot.ready()) {
         _robot.draw(c, _subtitleVisible);
     } else {
@@ -1379,7 +1418,10 @@ void FaceScreen::draw(LGFX_Sprite& c) {
 
     _radioShown = status.radio[0] && bottomFree;
 #if defined(LCD_PORTRAIT_PANEL)
-    if (status.radio[0]) {  // "now playing": its own line above the pedestal, dark outline instead of a background
+    if (status.radio[0] && artMode()) {  // between the mic / language button and the radio button
+        gUi.drawFitted(c, status.radio, kLangBtnX + 24, kArtRadioLineY, kRadioBtnX - 22 - (kLangBtnX + 24), gUi.thai20(), ui::TEXT,
+                       textdatum_t::middle_left);
+    } else if (status.radio[0]) {  // "now playing": its own line above the pedestal, dark outline instead of a background
         drawRadioIcon(c, 16, kRadioLineY, ui::ACCENT);
         c.setFont(gUi.thai20());
         for (int k = 0; k < 4; k++) {
@@ -1413,7 +1455,7 @@ void FaceScreen::draw(LGFX_Sprite& c) {
         for (int i = 0; i < _lineCount; i++) {
             memcpy(line, _render + _lines[i].start, _lines[i].len);
             line[_lines[i].len] = '\0';
-            const int ly = kSubtitleY + i * kSubLineH;
+            const int ly = subY() + i * subLineH();
 #if defined(FACE_WATCH)
             // T230: the text is a layer over the sound-wave circle - a see-through dark band behind each line and a
             // shadow under the letters instead of a black block
@@ -1424,7 +1466,9 @@ void FaceScreen::draw(LGFX_Sprite& c) {
 #elif defined(LCD_PORTRAIT_PANEL)
             // no background box (the user): the letters sit straight on the picture, a dark outline keeps them readable
             c.setTextColor(ui::BG);
-            for (int k = 0; k < 4; k++) c.drawString(line, ui::W / 2 + (k & 1 ? 1 : -1), ly + (k & 2 ? 1 : -1));
+            if (!artMode()) {
+                for (int k = 0; k < 4; k++) c.drawString(line, ui::W / 2 + (k & 1 ? 1 : -1), ly + (k & 2 ? 1 : -1));
+            }
 #endif
             c.setTextColor(textCol);
             c.drawString(line, ui::W / 2, ly);
@@ -1433,7 +1477,7 @@ void FaceScreen::draw(LGFX_Sprite& c) {
 
     if (_facts.visible()) {  // T226: under the eyes (the subtitle is not drawn meanwhile)
         const FactBox::Style style{gUi.thai20(), 28, 18, 8, 14, kTextW - 16};
-        _facts.draw(c, ui::W / 2, kFactsY, style, _now);
+        _facts.draw(c, ui::W / 2, factsY(), style, _now);
     }
 
     if (showHint) {

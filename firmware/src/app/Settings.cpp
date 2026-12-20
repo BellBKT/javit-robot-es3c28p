@@ -205,7 +205,13 @@ const char* clockColorLabel(uint8_t c) { return kClockColorLabels[c < kClockColo
 uint16_t clockColorRgb565(uint8_t c) { return kClockColors[c < kClockColorCount ? c : 0]; }
 const char* clockThemeLabel(uint8_t t) { return kClockThemeLabels[t < kClockThemeCount ? t : 0]; }
 const char* batteryModeLabel(uint8_t m) { return kBatteryModeLabels[m < kBatteryModeCount ? m : 0]; }
-const char* faceThemeLabel(uint8_t t) { return t == 1 ? "ดวงตา" : "คลื่นเสียง"; }
+const char* faceThemeLabel(uint8_t t) {
+#if defined(LCD_PORTRAIT_PANEL)
+    return t == 1 ? "Robot (GIF)" : "Classic (Line-art)";
+#else
+    return t == 1 ? "ดวงตา" : "คลื่นเสียง";
+#endif
+}
 
 bool Settings::applyProfile(SettingsData& d, const char* profileId) {
     const persona::Profile* p = persona::findProfile(profileId);

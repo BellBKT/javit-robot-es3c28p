@@ -41,7 +41,8 @@ InfoScreen gInfo;
 CalibrationScreen gCalibration;
 
 // Target positions (screen coordinates): top-left, top-right, bottom-left
-const int16_t kTargets[3][2] = {{40, 44}, {280, 44}, {40, 200}};
+// (relative to the canvas: 280 was off the 240-wide portrait screen, so one circle never showed)
+const int16_t kTargets[3][2] = {{40, 44}, {ui::W - 40, 44}, {40, ui::H - 40}};
 
 uint16_t rgb565(uint8_t r, uint8_t g, uint8_t b) {
     return (uint16_t)(((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3));
@@ -808,8 +809,8 @@ void openCatAudio() {
 void openCatDisplay() {
     gMenu.setup("หน้าจอ & พักหน้าจอ", [](ListScreen& l) {
         const SettingsData s = gSettings.get();
-#if defined(FACE_WATCH)
-        // T236: the home face - the sound-wave circle or the eyes (a tap swaps them, at once)
+#if defined(FACE_WATCH) || defined(LCD_PORTRAIT_PANEL)
+        // T236 / JAVIT portrait: swap the home face mode at once (Classic Line-art <-> Robot GIF on portrait)
         l.add("หน้าหลัก", faceThemeLabel(s.faceTheme), []() {
             gSettings.update([](SettingsData& d) { d.faceTheme = (uint8_t)((d.faceTheme + 1) % kFaceThemeCount); });
             gMenu.rebuild();
@@ -959,7 +960,11 @@ void openLanguageScreen(int page) {
 class SmartwatchMenuScreen : public Screen {
 public:
     static constexpr int kCatCount = 9;  // T238: + the language modes (page 3)
+#if defined(LCD_PORTRAIT_PANEL)
+    static constexpr int kPerPage = 6;  // 2 x 3 tiles on the 240x320 screen
+#else
     static constexpr int kPerPage = 4;
+#endif
     static constexpr int kPages = (kCatCount + kPerPage - 1) / kPerPage;
     static constexpr int kCardW = 146, kCardH = 84;
 
@@ -1123,7 +1128,11 @@ private:
     bool _fingerDown = false;
 
 #if defined(LCD_SQUARE_PANEL)
+#if defined(LCD_PORTRAIT_PANEL)
+    static constexpr int kTileW = 120, kTileH = 88, kGridBottom = 34 + 3 * 88;  // the page dots sit below, at H-13
+#else
     static constexpr int kTileW = 120, kTileH = 92, kGridBottom = 34 + 2 * 92;
+#endif
 #endif
     int cardAt(int16_t x, int16_t y) const {
 #if defined(LCD_SQUARE_PANEL)
@@ -1445,7 +1454,11 @@ void CalibrationScreen::finish() {
     c.xOffset = kTargets[0][0] - _raw[0][c.xAxis] * c.xScale;
     c.yScale = (float)(kTargets[2][1] - kTargets[0][1]) / dRawY;
     c.yOffset = kTargets[0][1] - _raw[0][c.yAxis] * c.yScale;
+#if defined(LCD_PORTRAIT_PANEL)
+    c.rotation = gSettings.get().rotation | 0x10;  // marks a portrait calibration: an old landscape one must not apply
+#else
     c.rotation = gSettings.get().rotation;
+#endif
     c.valid = true;
     gUi.setCalibration(c);
     gSettings.update([&](SettingsData& d) {
@@ -1470,7 +1483,7 @@ void CalibrationScreen::tick(uint32_t now, float dt) {
 
 void CalibrationScreen::draw(LGFX_Sprite& c) {
     c.fillScreen(ui::BG);
-    c.setFont(gUi.thai26());
+    c.setFont(ui::W < 300 ? gUi.thai20() : gUi.thai26());  // 240 px wide: the 26-pt line is too wide
     c.setTextColor(ui::TEXT);
     c.setTextDatum(textdatum_t::middle_center);
     if (_doneAt) {
@@ -1943,11 +1956,11 @@ public:
         const int counts[4] = {anticCount, watchCount, priceCount, remCount};
         for (int i = 0; i < 4; i++) {
             const int x = (i % 2) * (ui::W / 2), y = ui::kTitleH + (i / 2) * kTileH;
-            const int cx = x + ui::W / 4, cy = y + 38;
+            const int cx = x + ui::W / 4, cy = y + 38 + kTileOff;
             if (_pressed == i) c.fillSmoothCircle(cx, cy, 33, 0x2945);
             c.fillSmoothCircle(cx, cy, 28, kCol[i]);
             drawHubIcon(c, i, cx, cy, kCol[i]);
-            gUi.drawFitted(c, kName[i], cx, y + 82, ui::W / 2 - 8, gUi.thai20(), ui::TEXT, textdatum_t::middle_center);
+            gUi.drawFitted(c, kName[i], cx, y + 82 + kTileOff, ui::W / 2 - 8, gUi.thai20(), ui::TEXT, textdatum_t::middle_center);
             if (counts[i] > 0) {  // the count, a badge on the disc's corner
                 char n[8];
                 snprintf(n, sizeof(n), "%d", counts[i] > 999 ? 999 : counts[i]);
@@ -1973,7 +1986,11 @@ public:
 private:
     int _pressed = -1;
 
-    static constexpr int kTileH = 103;  // T230 (240x240): two rows under the title
+#if defined(LCD_PORTRAIT_PANEL)
+    static constexpr int kTileH = 140, kTileOff = (kTileH - 103) / 2;  // two taller rows fill the 320 px
+#else
+    static constexpr int kTileH = 103, kTileOff = 0;  // T230 (240x240): two rows under the title
+#endif
     int cardAt(int16_t x, int16_t y) const {
 #if defined(LCD_SQUARE_PANEL)
         if (y < ui::kTitleH) return -1;

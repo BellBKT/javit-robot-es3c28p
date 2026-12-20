@@ -11,11 +11,21 @@
 
 #include <Arduino.h>
 #include <FS.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/semphr.h>
 
 enum class StorageKind : uint8_t { None, SdCard, Flash };
 
 class Storage {
 public:
+    /** Recursive mutex guarding SD card access across tasks (UI GIF/line-art vs agent remount). */
+    static void lockSd();
+    static void unlockSd();
+    struct SdGuard {
+        SdGuard() { Storage::lockSd(); }
+        ~SdGuard() { Storage::unlockSd(); }
+    };
+
     /** Try SD (4-bit, then 1-bit), fall back to LittleFS on the "spiffs" partition. */
     bool begin();
 

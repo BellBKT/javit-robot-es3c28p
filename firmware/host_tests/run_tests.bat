@@ -40,6 +40,7 @@ cl /nologo /std:c++17 /EHsc /utf-8 /O2 /W3 /D_CRT_SECURE_NO_WARNINGS ^
   "%~dp0test_anticipation.cpp" ^
   "%~dp0test_keyfacts.cpp" ^
   "%~dp0test_motion.cpp" ^
+  "%~dp0test_lineart.cpp" ^
   "%~dp0test_sdboot.cpp" ^
   "%~dp0test_tuya.cpp" ^
   "%ROOT%\src\system\SdBoot.cpp" ^

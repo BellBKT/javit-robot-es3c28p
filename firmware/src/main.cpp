@@ -1393,8 +1393,8 @@ static void printConfig() {
     d["clock"] = s.clockMinutes;
     d["dimlevel"] = s.dimBrightness;
     d["clocktheme"] = s.clockTheme;
-#if defined(LCD_SQUARE_PANEL)
-    d["facetheme"] = s.faceTheme;  // T236: 0 sound-wave circle, 1 eyes
+#if defined(LCD_SQUARE_PANEL) || defined(LCD_PORTRAIT_PANEL)
+    d["facetheme"] = s.faceTheme;  // T236: 0 wave / 1 eyes; portrait: 0 classic / 1 robot
 #endif
     d["batmode"] = s.batteryMode;
     d["clockcolor"] = s.clockColor;
@@ -1922,7 +1922,11 @@ static bool handleSet(const String& field, const String& value) {
         else if (field == "clocktheme") d.clockTheme = (uint8_t)constrain(value.toInt(), 0, (int)kClockThemeCount - 1);
         else if (field == "clockcolor") d.clockColor = (uint8_t)constrain(value.toInt(), 0, (int)kClockColorCount - 1);
         else if (field == "batmode") d.batteryMode = (uint8_t)constrain(value.toInt(), 0, (int)kBatteryModeCount - 1);
-        else if (field == "facetheme") d.faceTheme = value == "eyes" ? 1 : (value == "wave" ? 0 : (uint8_t)constrain(value.toInt(), 0, (int)kFaceThemeCount - 1));
+        else if (field == "facetheme") {
+            if (value == "eyes" || value == "robot" || value == "gif") d.faceTheme = 1;
+            else if (value == "wave" || value == "classic" || value == "lineart" || value == "art") d.faceTheme = 0;
+            else d.faceTheme = (uint8_t)constrain(value.toInt(), 0, (int)kFaceThemeCount - 1);
+        }
         else if (field == "city") {
             if (value == "auto" || value == "ip" || value == "-") d.weatherCity[0] = '\0';
             else copy(d.weatherCity, sizeof(d.weatherCity));
@@ -2809,7 +2813,9 @@ static void settingsForAssistant(JsonObject out) {
     v["dimlevel"] = s.dimBrightness;
     v["clocktheme"] = s.clockTheme;
     v["clockcolor"] = s.clockColor;
-#if defined(LCD_SQUARE_PANEL)
+#if defined(LCD_PORTRAIT_PANEL)
+    v["facetheme"] = s.faceTheme ? "robot" : "classic";
+#elif defined(LCD_SQUARE_PANEL)
     v["facetheme"] = s.faceTheme ? "eyes" : "wave";
 #endif
     v["batmode"] = s.batteryMode;
@@ -2850,7 +2856,9 @@ static void settingsForAssistant(JsonObject out) {
     t["dimlevel"] = "the dim clock's brightness 0-60 (0 = screen off)";
     t["clocktheme"] = list(clockThemeLabel, kClockThemeCount);
     t["clockcolor"] = list(clockColorLabel, kClockColorCount);
-#if defined(LCD_SQUARE_PANEL)
+#if defined(LCD_PORTRAIT_PANEL)
+    t["facetheme"] = "classic (line-art face) / robot (animated GIF face)";
+#elif defined(LCD_SQUARE_PANEL)
     t["facetheme"] = "wave (sound-wave circle) / eyes";
 #endif
     t["batmode"] = list(batteryModeLabel, kBatteryModeCount);
@@ -2903,7 +2911,9 @@ static const char* settingProblem(const char* field, const char* value) {
     };
     if (!strcmp(field, "language") && !oneOf({"th", "en", "auto", "0", "1", "2"})) return "language takes th, en or auto";
     if (!strcmp(field, "wake") && !oneOf({"word", "level", "both", "0", "1", "2"})) return "wake takes word, level or both";
-    if (!strcmp(field, "facetheme") && !oneOf({"wave", "eyes", "0", "1"})) return "facetheme takes wave or eyes";
+    if (!strcmp(field, "facetheme") && !oneOf({"wave", "eyes", "classic", "robot", "lineart", "gif", "art", "0", "1"})) {
+        return "facetheme takes classic or robot (or wave / eyes on watch)";
+    }
     return nullptr;
 }
 

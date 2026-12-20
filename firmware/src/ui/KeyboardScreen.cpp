@@ -26,9 +26,15 @@ const char* const kRows[7][3] = {
     {"ะ ั า ำ ิ ี ึ ื ุ ู", "เ แ โ ใ ไ ๅ ็ ่ ้ ๊", "๋ ์ ํ ฺ ๐ . , ! ? <"},
 };
 
+#if defined(LCD_PORTRAIT_PANEL)
+constexpr int kFieldY = 40, kFieldH = 52;  // 240x320: bigger field and keys use the whole height
+constexpr int kKeysY = 100;
+constexpr int kRowH = 54;  // 100 + 4 x 54 = 316
+#else
 constexpr int kFieldY = 36, kFieldH = 38;
 constexpr int kKeysY = 78;
 constexpr int kRowH = 40;
+#endif
 
 bool isCombining(const char* s) {
     size_t i = 0;

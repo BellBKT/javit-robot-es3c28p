@@ -10,7 +10,7 @@
 
 #pragma once
 
-#define FIRMWARE_VERSION        "4.9.37"
+#define FIRMWARE_VERSION        "4.9.39"
 #define OTA_REPO                "BellBKT/javit-robot-es3c28p"  // GitHub Releases the board updates from
 #if defined(BOARD_WATCHER)  // T233: same source, env watcher
 #define OTA_ASSET_VARIANT       "-watcher"
@@ -144,7 +144,8 @@
 #define AGENT_VAD_HANGOVER_MS   1500   // keep streaming this long after the last voiced chunk (Thai pauses)
 #define AGENT_VAD_PREROLL_MS    600     // audio sent from before the detected onset (was 320: clipped words)
 #define AGENT_VAD_ONSET_CHUNKS  2       // voiced 40-ms chunks in a row that open the stream
-#define AGENT_FOLLOWUP_MS       6000    // after a reply, stream the mic this long without waiting for onset
+#define AGENT_NAME_GATE_GRACE_MS 15000  // wake mode "word": after a wake the follow-up works this long; then the name is needed again
+#define AGENT_FOLLOWUP_MS       6000   // after a reply, stream the mic this long without waiting for onset
 #define AGENT_NO_REPLY_WARN_MS  8000    // log a warning if speech was sent but nothing came back
 #define AGENT_NO_REPLY_SEARCH_MS 25000  // ... when it heard us and may be running Google Search (server side, often 10-20 s)
 #define AGENT_WAKE_CHUNKS       4       // voiced 40-ms chunks needed to wake from sleep

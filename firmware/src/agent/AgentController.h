@@ -585,6 +585,7 @@ private:
     PcmRing _preroll;
     float _agcGain = 1.0f;
     deadline::Timer _followUp;  // after a reply: stream without waiting for an onset
+    uint32_t _gateOffUntil = 0;  // name gate (wake mode "word"): no name needed until then (after a wake)
     // per-utterance stats for the [Mic] log
     uint32_t _uttStart = 0, _uttChunks = 0, _uttVoiced = 0;
     float _uttPeak = 0;
@@ -688,6 +689,7 @@ private:
     void noteBlip(uint32_t now, bool voice, float level);
     void checkNoReply(uint32_t now);
     void bargeInNow(uint32_t now);  // the wake word while the AI talks: stop the reply, listen
+    void nameHeardNow(uint32_t now);  // name gate: the name while awake and idle = start listening for the command
     void handleDevices(uint32_t now);  // inputs with "notify" -> an announcement
     void handleNavigation(uint32_t now);  // the next turn from Google Maps on the phone -> said (wiki 18)
     void markAnswered() { _replyWatchAt = 0; }
