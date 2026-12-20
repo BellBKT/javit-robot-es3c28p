@@ -165,7 +165,7 @@ void drawIcon(LGFX_Sprite& c, int cx, int cy, int s, int code, bool isDay) {
 // T230: the card layouts were drawn for 320 px; on the 240x240 panel the columns move in (right-anchored ones keep
 // their distance from the right edge), the 320 px boards keep their numbers
 namespace cardlayout {
-#if defined(LCD_SQUARE_PANEL)
+#if defined(LCD_SQUARE_PANEL) || defined(LCD_PORTRAIT_PANEL)
 constexpr int kWxIconX = 40, kWxIconS = 56, kWxTempX = 74, kWxDescW = 90, kWxColX = 150, kWxColW = 86;
 constexpr int kNameW = 84;                                     // oil / quotes: the name column
 constexpr int kQuoteNameW = 84;
@@ -372,7 +372,7 @@ void CardScreen::drawWeather(LGFX_Sprite& c) {
     gUi.drawFitted(c, wx::describe(w.code), kWxTempX, 112, kWxDescW, gUi.thai20(), ui::TEXT);
 
     const int x = kWxColX;
-    int y = UiManager::kSquarePanel ? 66 : 56;  // T215: 22 px apart for the 24 px font (T230: under the source line)
+    int y = (ui::W < 280) ? 66 : 56;  // T215: 22 px apart for the 24 px font (T230: under the source line)
     snprintf(buf, sizeof(buf), "รู้สึก %.0f°", w.feels);
     gUi.drawFitted(c, buf, x, y, kWxColW, gUi.thai20(), ui::DIM);
     snprintf(buf, sizeof(buf), "ชื้น %d%%", w.humidity);

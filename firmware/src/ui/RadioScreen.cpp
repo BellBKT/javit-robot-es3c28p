@@ -27,7 +27,7 @@ constexpr int kCtrlY = 180, kCtrlH = 54;     // prev / - / volume / + / next
 enum Hit { kNone = -1, kBack = 1000, kStopPlay, kClose, kPanel, kPrev, kMinus, kPlus, kNext, kTabRadio, kTabMusic };
 
 // header, left: [วิทยุ|MP3] source switch (T122)
-#if defined(LCD_SQUARE_PANEL)
+#if defined(LCD_SQUARE_PANEL) || defined(LCD_PORTRAIT_PANEL)
 // T230: 240 px wide - narrower tabs and buttons, the controls in fifths of the width
 constexpr int kTabX = 36, kTabW = 48, kTabGap = 2;
 constexpr int kCloseW = 52, kPauseW = 40, kHdrBtnGap = 4;
@@ -338,7 +338,7 @@ void RadioScreen::draw(LGFX_Sprite& c) {
                        textdatum_t::middle_center);
     }
     const time_t t = time(nullptr);
-    if (t > 1700000000 && !UiManager::kSquarePanel) {  // (no room for the time on 240 px)
+    if (t > 1700000000 && ui::W >= 280) {  // (no room for the time on 240 px)
         struct tm lt;
         localtime_r(&t, &lt);
         char hm[8];
