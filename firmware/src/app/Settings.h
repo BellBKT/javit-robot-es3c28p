@@ -67,7 +67,7 @@ struct SettingsData {
     uint8_t wakeMode = 1;          // default "word": require wake word before sending audio to Gemini (avoids TV noise)
     uint8_t wakeWord = 1;          // index in audio/WakeWordCatalog.h (NVS "wakeid"): one word, swapped at once (T145).
                                    // 1 "Hi ESP" (trained on recorded people); 0 "Jarvis" is TTS-trained (T064)
-    uint8_t wakeThreshold = 58;    // WakeNet threshold x100 (40-99). Higher reduces false wakes from TV/room noise
+    uint8_t wakeThreshold = 50;    // WakeNet threshold x100 (40-99). 0.50 balances Thai accent recall vs false wakes
     char radioName[64] = "";       // last Internet radio station (name in the station list)
     uint8_t rotation = 1;          // 1 or 3 (landscape, flipped)
     bool lcdInvert = true;         // IPS ILI9341V shows inverted colours unless INVON is sent
