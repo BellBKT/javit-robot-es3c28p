@@ -152,9 +152,15 @@ void AgentController::noteBlip(uint32_t now, bool voice, float level) {
 // cancels the old answer itself as soon as it hears the user.
 void AgentController::nameHeardNow(uint32_t now) {
     Serial.printf("[Mic] ได้ยินชื่อ (%s) - เริ่มฟังคำสั่ง\n", _wakeWord.lastWord());
-    _wakeBuffering = true;  // the buffered name + what follows go out as the user's turn
-    _wakeHeard = true;
-    _wakeVoiced = AGENT_WAKE_CHUNKS;
+    // The name alone is not a request: sent to the model it answered with a long greeting and the command spoken
+    // after the name was lost while it talked (half duplex). So the name's audio is dropped (the detection comes
+    // ~0.5 s after the word, keep only that last 0.6 s = the start of a command said in one breath) and the mic
+    // streams for the command like after a tap. One follow-up exchange needs no second name.
+    _preroll.trimTo(AUDIO_UPLOAD_RATE * 3 / 5);
+    _wakeBuffering = true;
+    _wakeHeard = false;
+    _wakeVoiced = 0;
+    _gateOffUntil = now + AGENT_NAME_GATE_GRACE_MS;
     _followUp.arm(now, AGENT_FOLLOWUP_MS);
     noteActivity();
     _face->setHint("ฟังอยู่", 1200);
@@ -327,7 +333,7 @@ void AgentController::handleAudioInput() {
         const bool feedWord = (_sleeping || bargeIn || nameGate || (interp && kInterpWakeWord)) && _wakeWord.ready();  // T238
         if (feedWord && !_wordFeeding) _wakeWord.reset();  // no old audio: it starts listening now
         _wordFeeding = feedWord;
-        _wakeWord.logSounds(feedWord && _sleeping);  // T146: a log line per missed call (not the AI's echo)
+        _wakeWord.logSounds(feedWord && (_sleeping || nameGate));  // (awake: shows a name that was heard but missed)  // T146: a log line per missed call (not the AI's echo)
         if (feedWord && !_wakeWord.ownAec()) _wakeWord.feed(chunk, refChunk, kChunk);  // "MR": the AFE removes the echo
         // the reference is taken before the codec volume (measured: always 0.129 for the test tone, the
         // mic echo 0.002 at volume 30 and 0.31 at 90): a volume change scales the echo by the known gain
