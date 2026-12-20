@@ -71,7 +71,7 @@ struct SettingsData {
     char radioName[64] = "";       // last Internet radio station (name in the station list)
     uint8_t rotation = 1;          // 1 or 3 (landscape, flipped)
     bool lcdInvert = true;         // IPS ILI9341V shows inverted colours unless INVON is sent
-    bool consolidate = true;       // background memory consolidation with Flash Lite
+    bool consolidate = false;      // default off: save long-term memory only when explicitly asked by the user
     bool googleSearch = false;     // offer googleSearch to the live model: needs a key with a Search allowance
                                    // (free-tier projects have none - T048); off by default since v3.4
     uint8_t textModel = 0;         // 0 = gemini-3.5-flash-lite, 1 = gemini-3.1-flash-lite

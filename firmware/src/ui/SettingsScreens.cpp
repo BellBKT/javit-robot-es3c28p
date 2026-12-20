@@ -1099,23 +1099,25 @@ public:
         c.clearClipRect();
 
         // Bottom swipe / page indicator bar
+        const int cx = ui::W / 2;
+        const int navY = ui::H - 11;
         c.setFont(&fonts::Font2);
         c.setTextDatum(textdatum_t::middle_center);
         c.setTextColor(_page > 0 ? ui::ACCENT : 0x39E7);
-        c.drawString("<", 112, 229);
+        c.drawString("<", cx - 48, navY);
         for (int p = 0; p < kPages; p++) {
-            const int dx = 160 - (kPages - 1) * 10 + p * 20;
-            if (p == _page) c.fillSmoothRoundRect(dx - 8, 225, 16, 8, 4, ui::ACCENT);
-            else c.fillSmoothCircle(dx, 229, 4, 0x4208);
+            const int dx = cx - (kPages - 1) * 10 + p * 20;
+            if (p == _page) c.fillSmoothRoundRect(dx - 8, navY - 4, 16, 8, 4, ui::ACCENT);
+            else c.fillSmoothCircle(dx, navY, 4, 0x4208);
         }
         c.setTextColor(_page < kPages - 1 ? ui::ACCENT : 0x39E7);
-        c.drawString(">", 208, 229);
+        c.drawString(">", cx + 48, navY);
 
         // Title bar + page badge
         gUi.drawTitle(c, "ตั้งค่า", true);
         char pageBadge[32];
         snprintf(pageBadge, sizeof(pageBadge), "หน้า %d/%d", _page + 1, kPages);
-        gUi.drawFitted(c, pageBadge, ui::W - 12, ui::kTitleH / 2, 110, gUi.thai20(), ui::ACCENT,
+        gUi.drawFitted(c, pageBadge, ui::W - 12, ui::kTitleH / 2, ui::W < 280 ? 78 : 110, gUi.thai20(), ui::ACCENT,
                        textdatum_t::middle_right);
     }
 
@@ -1345,9 +1347,10 @@ void ConfirmScreen::ask(const char* title, const char* message, const char* okLa
 
 void ConfirmScreen::onTouch(const TouchEvent& e) {
     if (e.type != TouchEvent::Tap) return;
-    if (UiManager::hitBack(e.x, e.y) || (e.y > 180 && e.x < 160)) {
+    const int btnY = ui::H - 60;
+    if (UiManager::hitBack(e.x, e.y) || (e.y > btnY && e.x < ui::W / 2)) {
         gUi.pop();
-    } else if (e.y > 180 && e.x >= 160) {
+    } else if (e.y > btnY && e.x >= ui::W / 2) {
         auto yes = _onYes;
         gUi.pop();
         if (yes) yes();
@@ -1357,22 +1360,25 @@ void ConfirmScreen::onTouch(const TouchEvent& e) {
 void ConfirmScreen::draw(LGFX_Sprite& c) {
     c.fillScreen(ui::BG);
     gUi.drawTitle(c, _title.c_str(), true);
-    c.setFont(gUi.thai26());
-    const auto lines = textwrap::wrap(_message.c_str(), _message.length(), ui::W - 40, [&](uint32_t cp) {
+    const lgfx::IFont* msgFont = ui::W < 280 ? gUi.thai20() : gUi.thai26();
+    c.setFont(msgFont);
+    const auto lines = textwrap::wrap(_message.c_str(), _message.length(), ui::W - 28, [&](uint32_t cp) {
         char b[5] = {};
         utf8::encode(cp, b);
         return (int)c.textWidth(b);
     });
-    c.setTextColor(ui::TEXT);
-    c.setTextDatum(textdatum_t::top_center);
-    int y = 60;
+    int y = ui::kTitleH + 22;
+    const int lineH = ui::W < 280 ? 26 : 32;
     for (const auto& ln : lines) {
         String part = _message.substring(ln.start, ln.start + ln.len);
-        c.drawString(part.c_str(), ui::W / 2, y);
-        y += 32;
+        gUi.drawFitted(c, part.c_str(), ui::W / 2, y, ui::W - 20, msgFont, ui::TEXT, textdatum_t::top_center);
+        y += lineH;
     }
-    gUi.drawButton(c, 12, 186, 142, 44, "ยกเลิก", ui::PANEL_HI);
-    gUi.drawButton(c, 166, 186, 142, 44, _ok.c_str(), 0x9800);
+    const int gap = 12;
+    const int bw = (ui::W - gap * 3) / 2;
+    const int by = ui::H - 54;
+    gUi.drawButton(c, gap, by, bw, 44, "ยกเลิก", ui::PANEL_HI);
+    gUi.drawButton(c, gap * 2 + bw, by, bw, 44, _ok.c_str(), 0x9800);
 }
 
 // ============================================================
@@ -1483,19 +1489,17 @@ void CalibrationScreen::tick(uint32_t now, float dt) {
 
 void CalibrationScreen::draw(LGFX_Sprite& c) {
     c.fillScreen(ui::BG);
-    c.setFont(ui::W < 300 ? gUi.thai20() : gUi.thai26());  // 240 px wide: the 26-pt line is too wide
-    c.setTextColor(ui::TEXT);
-    c.setTextDatum(textdatum_t::middle_center);
+    const lgfx::IFont* calFont = ui::W < 300 ? gUi.thai20() : gUi.thai26();
     if (_doneAt) {
-        c.drawString("ปรับการแตะเรียบร้อย", ui::W / 2, ui::H / 2);
+        gUi.drawFitted(c, "ปรับการแตะเรียบร้อย", ui::W / 2, ui::H / 2, ui::W - 16, calFont, ui::TEXT,
+                       textdatum_t::middle_center);
         return;
     }
     char buf[64];
     snprintf(buf, sizeof(buf), "แตะกลางวงกลม (%d/3)", _index + 1);
-    c.drawString(buf, ui::W / 2, ui::H / 2 - 8);
-    c.setFont(gUi.thai20());
-    c.setTextColor(_failed ? ui::WARN : ui::DIM);
-    c.drawString(_failed ? "จุดไม่สอดคล้องกัน ลองใหม่อีกครั้ง" : "ใช้ปลายนิ้วแตะให้ตรงที่สุด", ui::W / 2, ui::H / 2 + 26);
+    gUi.drawFitted(c, buf, ui::W / 2, ui::H / 2 - 8, ui::W - 16, calFont, ui::TEXT, textdatum_t::middle_center);
+    gUi.drawFitted(c, _failed ? "จุดไม่สอดคล้องกัน ลองใหม่อีกครั้ง" : "ใช้ปลายนิ้วแตะให้ตรงที่สุด", ui::W / 2,
+                   ui::H / 2 + 26, ui::W - 16, gUi.thai20(), _failed ? ui::WARN : ui::DIM, textdatum_t::middle_center);
     const int tx = kTargets[_index][0], ty = kTargets[_index][1];
     const bool pulse = (millis() / 400) % 2;
     c.drawCircle(tx, ty, 16, ui::ACCENT);

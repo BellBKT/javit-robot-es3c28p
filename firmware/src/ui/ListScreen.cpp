@@ -146,12 +146,13 @@ void ListScreen::draw(LGFX_Sprite& c) {
                 }
                 right -= 24;
             }
+            const lgfx::IFont* labelFont = (ui::W < 280) ? gUi.thai20() : gUi.thai26();
             if (it.value.length()) {
-                gUi.drawFitted(c, it.label.c_str(), lx, y + 20, right - lx, gUi.thai26(), ui::TEXT);
+                gUi.drawFitted(c, it.label.c_str(), lx, y + 20, right - lx, labelFont, ui::TEXT);
                 gUi.drawFitted(c, it.value.c_str(), lx, y + 44, right - lx, gUi.thai20(),
                                it.valueColor == ui::DIM ? 0xAD55 : it.valueColor);
             } else {
-                gUi.drawFitted(c, it.label.c_str(), lx, y + kItemH / 2, right - lx, gUi.thai26(), ui::TEXT);
+                gUi.drawFitted(c, it.label.c_str(), lx, y + kItemH / 2, right - lx, labelFont, ui::TEXT);
             }
             continue;
         }
