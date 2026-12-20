@@ -231,9 +231,8 @@ void AgentController::handleAudioInput() {
     // while the user talks (AudioManager::setPlaybackHold) and nothing goes to the model while it plays; the mic
     // stays open for the wake word only, which ends the mode (the short "หยุดแปล" was misheard)
     const bool interp = live && _liveMode == LiveMode::Translate;
-    // Name gate (wake mode "word"): awake but idle, nothing goes to Gemini until the name is heard - the TV / a talk in
-    // the room was answered, and each answer opened another follow-up window. Only the word engine listens then.
-    const bool nameGateCfg = _cfg.wakeMode == 1 && _wakeWord.ready();
+    // Name gate: whenever the wake word engine is ready, ignore TV / room chatter until the wake word is heard
+    const bool nameGateCfg = _wakeWord.ready();
     const bool nameGate = nameGateCfg && !live && !_sleeping && !bargeIn && _configOk && !_muted && !_powerSave &&
                           _gemini.isReady() && !_vadOpen && !_wakeBuffering && !_awaitingReply && !_webPending &&
                           !speaking && !_followUp.active(now) && deadline::reached(now, _gateOffUntil);
@@ -593,10 +592,8 @@ void AgentController::handleAudioInput() {
             } else {
                 wakeNow = _wakeVotes >= (radioSession ? AGENT_WAKE_CHUNKS * 2 : AGENT_WAKE_CHUNKS);
             }
-            // wake word mode: loudness alone no longer wakes it (the radio, the TV, a cough); "both" keeps
-            // either. Without the model partition the setting falls back to loudness.
-            // At the clock (power save) only the word wakes it in "both" (T120); mode 0 = loudness there too (T144).
-            if ((_cfg.wakeMode == 1 || (_powerSave && _cfg.wakeMode == 2)) && _wakeWord.ready()) wakeNow = false;
+            // Whenever WakeNet is ready, loudness alone (TV/chatter) must not wake the device in any mode or on the clock.
+            if (_wakeWord.ready()) wakeNow = false;
             bool byWord = _wordFeeding && _wakeWord.takeDetection();
 #if defined(AGENT_NO_WAKE_WORD_OVER_RADIO)
             if (byWord && radioSession) {  // T247 (Spotpear 1.54): the mic clips on the radio - it was the radio itself
