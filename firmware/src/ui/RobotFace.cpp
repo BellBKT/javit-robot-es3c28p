@@ -115,6 +115,19 @@ bool RobotFace::load(const char* name, uint32_t now) {
     return false;
 }
 
+void RobotFace::release() {
+    if (_gif) {
+        if (_ready) _gif->close();
+        _gif->~AnimatedGIF();
+        free(_gif);
+        _gif = nullptr;
+    }
+    free(_frame);
+    _frame = nullptr;
+    _ready = false;
+    _name[0] = '\0';
+}
+
 void RobotFace::nextFrame(uint32_t now) {
     int delayMs = 0;
     const int more = _gif->playFrame(false, &delayMs, this);

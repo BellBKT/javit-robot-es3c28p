@@ -27,6 +27,7 @@ mkdir -p "$OUT"
     "$ROOT/host_tests/test_anticipation.cpp" \
     "$ROOT/host_tests/test_keyfacts.cpp" \
     "$ROOT/host_tests/test_motion.cpp" \
+    "$ROOT/host_tests/test_lineart.cpp" \
     "$ROOT/host_tests/test_sdboot.cpp" \
     "$ROOT/host_tests/test_tuya.cpp" \
     "$ROOT/src/system/SdBoot.cpp" \

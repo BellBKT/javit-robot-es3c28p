@@ -19,6 +19,8 @@ class RobotFace {
 public:
     void update(AvatarState state, Emotion expr, bool exprActive, bool poke, uint32_t now);
     bool ready() const { return _ready; }
+    /** Free the frame buffer and the decoder (the line-art face does not need them). */
+    void release();
     void draw(LGFX_Sprite& c, bool subtitle) const;
 
 private:
