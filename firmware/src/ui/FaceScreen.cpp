@@ -1360,6 +1360,8 @@ void FaceScreen::draw(LGFX_Sprite& c) {
     if (_art.ready()) {
         c.fillScreen(0);  // the picture's own black
         _art.draw(c);
+        // standby HUD only while the text area is free (no subtitle, no fact box)
+        if (!(_subtitleVisible && _lineCount > 0) && !_facts.visible()) _art.drawHud(c, gUi.thai20());
     } else
 #endif
     if (_robot.ready()) {

@@ -150,6 +150,16 @@ void AgentController::noteBlip(uint32_t now, bool voice, float level) {
 // Phase 3 (wiki 14): "Hi ESP" / "Jarvis" while the AI talks = like a tap on the face (the rest of this
 // reply is dropped), then the mic streams at once - the command usually follows the word. The server
 // cancels the old answer itself as soon as it hears the user.
+void AgentController::nameHeardNow(uint32_t now) {
+    Serial.printf("[Mic] ได้ยินชื่อ (%s) - เริ่มฟังคำสั่ง\n", _wakeWord.lastWord());
+    _wakeBuffering = true;  // the buffered name + what follows go out as the user's turn
+    _wakeHeard = true;
+    _wakeVoiced = AGENT_WAKE_CHUNKS;
+    _followUp.arm(now, AGENT_FOLLOWUP_MS);
+    noteActivity();
+    _face->setHint("ฟังอยู่", 1200);
+}
+
 void AgentController::bargeInNow(uint32_t now) {
     Serial.printf("[Mic] พูดแทรกด้วยคำปลุก (%s) - หยุดคำตอบ ฟังต่อ\n", _wakeWord.lastWord());
     _audio->clearPlayback();
@@ -215,6 +225,12 @@ void AgentController::handleAudioInput() {
     // while the user talks (AudioManager::setPlaybackHold) and nothing goes to the model while it plays; the mic
     // stays open for the wake word only, which ends the mode (the short "หยุดแปล" was misheard)
     const bool interp = live && _liveMode == LiveMode::Translate;
+    // Name gate (wake mode "word"): awake but idle, nothing goes to Gemini until the name is heard - the TV / a talk in
+    // the room was answered, and each answer opened another follow-up window. Only the word engine listens then.
+    const bool nameGateCfg = _cfg.wakeMode == 1 && _wakeWord.ready();
+    const bool nameGate = nameGateCfg && !live && !_sleeping && !bargeIn && _configOk && !_muted && !_powerSave &&
+                          _gemini.isReady() && !_vadOpen && !_wakeBuffering && !_awaitingReply && !_webPending &&
+                          !speaking && !_followUp.active(now) && deadline::reached(now, _gateOffUntil);
     // (held = paused for the user: its voice is not sounding, the mic is the user's - the first 0.5 s after a pause
     // used to go out as silence)
     bool interpSpeaking = interp && _audio->msSinceLoud() < AGENT_INTERP_TAIL_MS && !_audio->playbackHeld();
@@ -225,7 +241,8 @@ void AgentController::handleAudioInput() {
     // the assistant just finished: users answer right away (not when it is about to sleep - e.g. after
     // play_radio, the follow-up window would stream the radio as "user speech")
     auto armFollowUp = [&]() {
-        if (sinceMs(now, _lastAgentAudio) < 3000 && _gemini.isReady() && !_sleeping && !_sleepPending) {
+        const bool gateBlocks = nameGateCfg && deadline::reached(now, _gateOffUntil);  // name gate: no free follow-up
+        if (sinceMs(now, _lastAgentAudio) < 3000 && _gemini.isReady() && !_sleeping && !_sleepPending && !gateBlocks) {
             _followUp.arm(now, AGENT_FOLLOWUP_MS);
         }
     };
@@ -307,7 +324,7 @@ void AgentController::handleAudioInput() {
         }
         // wake word (ESP-SR): the raw mic + reference, before our own echo removal changes the chunk.
         // Only while asleep - awake, the session listens itself (and the AFE would cost CPU for nothing)
-        const bool feedWord = (_sleeping || bargeIn || (interp && kInterpWakeWord)) && _wakeWord.ready();  // T238
+        const bool feedWord = (_sleeping || bargeIn || nameGate || (interp && kInterpWakeWord)) && _wakeWord.ready();  // T238
         if (feedWord && !_wordFeeding) _wakeWord.reset();  // no old audio: it starts listening now
         _wordFeeding = feedWord;
         _wakeWord.logSounds(feedWord && _sleeping);  // T146: a log line per missed call (not the AI's echo)
@@ -361,6 +378,12 @@ void AgentController::handleAudioInput() {
         // "M": WakeNet hears what is left after our echo removal - it relearns as soon as a stream starts
         // (forced while settling), where the AFE's own AEC took about a minute of radio (T064)
         if (feedWord && _wakeWord.ownAec()) _wakeWord.feed(chunk, nullptr, kChunk);
+        if (nameGate) {  // awake and idle: the name starts a turn, everything else stays in the room
+            _preroll.push(chunk, kChunk);
+            _preroll.trimTo(AUDIO_UPLOAD_RATE * 3 / 2);  // the name + what follows it right away goes out with the turn
+            if (_wakeWord.takeDetection()) nameHeardNow(now);
+            continue;
+        }
         if (bargeIn) {  // the AI is talking: only the wake word gets this (no VAD, no noise floor, nothing to Gemini)
             // ...but keep the last 1.5 s (echo removed): WakeNet confirms the word ~0.5-1 s after it ends, and
             // "Hi ESP, ราคาทอง..." in one breath lost the whole command (T067). After a barge-in it all goes out.

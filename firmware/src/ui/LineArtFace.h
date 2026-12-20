@@ -24,8 +24,14 @@ public:
     void update(AvatarState state, float micLevel, float speechLevel, uint32_t now);
     bool ready() const { return _base != nullptr; }
     void draw(LGFX_Sprite& c) const;
+    /// Standby HUD in the text area (y 204..274): a radar, a level wave and "JAVIT SYSTEM ONLINE / state". The caller
+    /// draws it only while no conversation text is shown, so the two never overlap. Lines only: no buffer.
+    void drawHud(LGFX_Sprite& c, const lgfx::IFont* font) const;
 
 private:
+    AvatarState _state = AVATAR_IDLE;
+    float _mic = 0, _speech = 0;
+    uint32_t _t = 0;
     uint16_t* _base = nullptr;  // PSRAM, kW x kH, big-endian
     lineart::Params _p;
     uint32_t _retryAt = 0, _nextBlink = 0, _blinkStart = 0;

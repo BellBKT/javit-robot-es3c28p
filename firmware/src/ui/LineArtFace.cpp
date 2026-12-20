@@ -39,6 +39,10 @@ void LineArtFace::update(AvatarState state, float micLevel, float speechLevel, u
         if (!_base) return;
     }
     const float t = now / 1000.0f;
+    _state = state;
+    _mic = micLevel;
+    _speech = speechLevel;
+    _t = now;
     lineart::Params p;
     switch (state) {
         case AVATAR_LISTENING:  // eyes bright, the reactor beats a little faster
@@ -97,6 +101,44 @@ void LineArtFace::draw(LGFX_Sprite& c) const {
     uint16_t* buf = (uint16_t*)c.getBuffer();
     if (!buf) return;
     lineart::compose(_base, buf + kY * ui::W + kX, ui::W, _p);
+}
+
+void LineArtFace::drawHud(LGFX_Sprite& c, const lgfx::IFont* font) const {
+    constexpr int kCx = 44, kCy = 240, kR = 30;  // radar: y 210..270, between the picture and the buttons (y 276+)
+    const uint16_t cyan = c.color565(0, 200, 255), dim = c.color565(0, 70, 100), red = c.color565(255, 60, 40);
+    const float t = _t / 1000.0f;
+    const bool asleep = _state == AVATAR_SLEEP;
+    const bool busy = _state == AVATAR_THINKING || _state == AVATAR_CONNECTING;
+    const uint16_t col = asleep ? dim : cyan;
+
+    for (int r = kR; r > 0; r -= 10) c.drawCircle(kCx, kCy, r, r == kR ? col : dim);
+    c.drawFastHLine(kCx - kR, kCy, 2 * kR + 1, dim);
+    c.drawFastVLine(kCx, kCy - kR, 2 * kR + 1, dim);
+    if (!asleep) {  // the sweep: a bright line with two dimmer ones behind it; faster while thinking
+        const float a0 = t * (busy ? 6.0f : 1.6f);
+        for (int k = 0; k < 3; k++) {
+            const float a = a0 - k * 0.22f;
+            const uint16_t lc = k == 0 ? cyan : (k == 1 ? c.color565(0, 130, 175) : dim);
+            c.drawLine(kCx, kCy, kCx + (int)(kR * cosf(a)), kCy + (int)(kR * sinf(a)), lc);
+        }
+        // one blip that fades as the sweep passes it
+        c.fillCircle(kCx + 14, kCy - 12, 2, busy ? red : col);
+    }
+
+    // text: title + state
+    const char* st = asleep ? "STANDBY" : busy ? "PROCESSING" : _state == AVATAR_LISTENING ? "LISTENING"
+                                         : _state == AVATAR_SPEAKING ? "SPEAKING" : _state == AVATAR_ERROR ? "ERROR" : "READY";
+    // (drawFitted keeps each line inside the 146 px between the radar and the screen edge)
+    gUi.drawFitted(c, "JAVIT SYSTEM ONLINE", 86, 219, 146, font, col, textdatum_t::middle_left);
+    gUi.drawFitted(c, st, 86, 241, 146, font, _state == AVATAR_ERROR ? red : cyan, textdatum_t::middle_left);
+
+    // level wave under the text: 12 bars, driven by the mic (listening) or the voice (speaking), a small ripple otherwise
+    const float lv = _state == AVATAR_LISTENING ? clamp01(_mic * 8.0f) : _state == AVATAR_SPEAKING ? clamp01(_speech * 3.0f) : 0.0f;
+    for (int i = 0; i < 12; i++) {
+        const float ripple = 0.5f + 0.5f * sinf(t * (busy ? 6.0f : 2.0f) + i * 0.7f);
+        const int h = 2 + (int)((asleep ? 0.0f : (0.12f + 0.88f * lv)) * ripple * 14.0f);
+        c.fillRect(88 + i * 12, 270 - h, 8, h, h > 6 ? cyan : dim);
+    }
 }
 
 #endif  // LCD_PORTRAIT_PANEL
