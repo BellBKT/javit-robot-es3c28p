@@ -20,11 +20,13 @@ jobs:
       - name: Checkout esp32s31
         uses: actions/checkout@v4
 
-      - name: Check ESP-IDF version
-        run: idf.py --version
-
       - name: Configure, Build, and Merge Single Factory Binary (esp32s31)
+        shell: bash
         run: |
+          set -e
+          git config --global --add safe.directory '*'
+          source "${IDF_PATH:-/opt/esp/idf}/export.sh"
+          idf.py --version
           idf.py set-target esp32s31
           idf.py build
           idf.py merge-bin -o build/JAVIT-factory-esp32s31.bin
