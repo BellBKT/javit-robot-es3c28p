@@ -15,7 +15,7 @@ jobs:
   build-esp32s31:
     runs-on: ubuntu-latest
     container:
-      image: espressif/idf:latest
+      image: espressif/idf:release-v6.1
     steps:
       - name: Checkout esp32s31
         uses: actions/checkout@v4
@@ -23,14 +23,19 @@ jobs:
       - name: Configure, Build, and Merge Single Factory Binary (esp32s31)
         shell: bash
         run: |
-          set -e
+          set -o pipefail
           git config --global --add safe.directory '*'
           source "${IDF_PATH:-/opt/esp/idf}/export.sh"
           idf.py --version
-          idf.py set-target esp32s31
-          idf.py build
-          idf.py merge-bin -o build/JAVIT-factory-esp32s31.bin
-          cp build/javit_esp32s31.bin build/JAVIT-app-esp32s31.bin
+          (
+            idf.py --preview set-target esp32s31
+            idf.py build
+            idf.py merge-bin -o build/JAVIT-factory-esp32s31.bin
+            cp build/javit_esp32s31.bin build/JAVIT-app-esp32s31.bin
+          ) 2>&1 | tee build_s31.log || {
+            tail -n 30 build_s31.log | while IFS= read -r l; do echo "::error::${l:0:380}"; done
+            exit 1
+          }
 
       - name: Upload Firmware Artifacts (.bin)
         uses: actions/upload-artifact@v4

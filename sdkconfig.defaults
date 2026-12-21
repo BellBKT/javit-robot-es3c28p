@@ -1,12 +1,9 @@
 # ==============================================================================
-# JAVIT ESP32-S31-WROOM-1-N16R16V (16MB Quad Flash / 16MB Octal PSRAM)
-# Target: ESP-IDF v6.1+ | Display: 1024x600 Landscape IPS Touchscreen
+# JAVIT ESP32-S31-WROOM-3-N16R16V (16MB Quad Flash / 16MB Octal PSRAM)
+# Target: ESP-IDF v6.1+ | Display: GUITION JC1060F570C 1024x600 Landscape IPS
 # ==============================================================================
 
 CONFIG_IDF_TARGET="esp32s31"
-
-# CPU & Performance (320MHz Dual-Core RISC-V)
-CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_320=y
 CONFIG_COMPILER_OPTIMIZATION_PERF=y
 
 # Flash (16MB Quad SPI)
@@ -16,27 +13,17 @@ CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
 CONFIG_PARTITION_TABLE_CUSTOM=y
 CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
 
-# PSRAM (16MB Octal SPI) - used for 1024x600 double framebuffers & media cache
+# PSRAM (16MB Octal SPI) - dual 1024x600 framebuffers
 CONFIG_SPIRAM=y
 CONFIG_SPIRAM_MODE_OCT=y
 CONFIG_SPIRAM_SPEED_80M=y
 CONFIG_SPIRAM_USE_MALLOC=y
 CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=16384
-CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP=y
 
 # FreeRTOS
 CONFIG_FREERTOS_HZ=1000
 CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192
 
-# Hardware Accelerators (PPA & JPEG Codec for 1024x600 rendering)
-CONFIG_SOC_PPA_SUPPORTED=y
-CONFIG_SOC_JPEG_CODEC_SUPPORTED=y
-
-# Networking: Wi-Fi 6 + 100Mbps Ethernet
-CONFIG_ESP_WIFI_HE_SUPPORT=y
-CONFIG_LWIP_SO_REUSE=y
-
-# Storage: SD/MMC + FATFS with Long Filenames (UTF-8 Thai support)
+# Storage: FATFS Long Filenames
 CONFIG_FATFS_LFN_HEAP=y
-CONFIG_FATFS_CODEPAGE_874=y
 CONFIG_FATFS_MAX_LFN=255
