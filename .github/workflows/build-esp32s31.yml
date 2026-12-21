@@ -18,16 +18,16 @@ jobs:
       - name: Check ESP-IDF version
         run: idf.py --version
 
-      - name: Configure and Build (esp32s31)
+      - name: Configure, Build, and Merge Single Factory Binary (esp32s31)
         run: |
           idf.py set-target esp32s31
           idf.py build
+          idf.py merge-bin -o build/javit-esp32s31-factory.bin
 
       - name: Upload Firmware Artifacts (.bin)
         uses: actions/upload-artifact@v4
         with:
           name: javit-esp32s31-firmware
           path: |
+            build/javit-esp32s31-factory.bin
             build/javit_esp32s31.bin
-            build/bootloader/bootloader.bin
-            build/partition_table/partition-table.bin

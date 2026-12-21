@@ -29,14 +29,17 @@
 - `/sdcard/javit/lineart.565` (โหมด Classic สำรอง)
 - `/sdcard/javit_s31/` (ไฟล์แอนิเมชัน 8 ท่า: `idle`, `listening`, `thinking`, `speaking`, `wave`, `angry`, `sleepy`, `combat`)
 
-## ขั้นที่ 4: คอมไพล์และแฟลชลงบอร์ด `ESP32-S31`
+## ขั้นที่ 4: คอมไพล์ รวมไฟล์เดียว และแฟลชลงบอร์ด `ESP32-S31`
 เปิด **ESP-IDF PowerShell / Command Prompt** แล้วรัน:
 ```bash
 idf.py set-target esp32s31
 idf.py build
+idf.py merge-bin -o build/javit-esp32s31-factory.bin
 idf.py -p COMx flash monitor
 ```
 *(เปลี่ยน `COMx` เป็นหมายเลขพอร์ต USB ของบอร์ด `ESP32-S31` ใน Device Manager)*
+
+หรือหากดาวน์โหลดไฟล์ **`javit-esp32s31-factory.bin`** จากแท็บ **GitHub Actions** มาแฟลชเอง ให้เลือกไฟล์เดียว **`javit-esp32s31-factory.bin`** ที่ตำแหน่ง **`0x0000`** (ชิป `esp32s31`) ได้เลยครับ!
 
 ---
 
