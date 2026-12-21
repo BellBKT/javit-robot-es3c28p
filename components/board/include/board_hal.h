@@ -1,6 +1,6 @@
 /**
  * @file board_hal.h
- * @brief ชั้นเชื่อมต่อฮาร์ดแวร์ (HAL) สำหรับ ESP32-S31 1024x600
+ * @brief ชั้นเชื่อมต่อฮาร์ดแวร์ (HAL) สำหรับ GUITION JC1060F570C (ESP32-S31 1024x600)
  */
 
 #pragma once
@@ -32,14 +32,16 @@ public:
     bool initNetwork();
 
     void setBacklight(uint8_t percent);
+    void setAmplifier(bool enable);
     BoardStatus status() const;
 
-    // เฟรมบัฟเฟอร์คู่ใน 16MB Octal PSRAM (สำหรับ PPA + esp_lcd)
+    // เฟรมบัฟเฟอร์คู่ใน 16MB Octal PSRAM (จาก esp_lcd_rgb_panel)
     uint16_t* framebuffer(int index) const;
     void presentFramebuffer(int index);
 
 private:
     BoardStatus _st{};
+    void* _panelHandle = nullptr;
     uint16_t* _fb[2] = {nullptr, nullptr};
 };
 
