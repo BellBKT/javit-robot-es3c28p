@@ -8,6 +8,7 @@
 #include "board_hal.h"
 #include "bt_audio.h"
 #include "cctv_viewer.h"
+#include "gemini_live_client.h"
 #include "memory_store.h"
 #include "settings.h"
 #include "smart_routines.h"
@@ -32,6 +33,7 @@ javit::AudioEq15Band gAudioEq(48000.0f);
 javit::TuyaSwitchController gSwitches;
 javit::CctvViewer gCctv;
 javit::WifiWebConfig gWifiWeb;
+javit::GeminiLiveClient gGemini;
 
 javit::SmartRoutines* gRoutines = nullptr;
 javit::AgentTools* gTools = nullptr;
@@ -81,6 +83,9 @@ extern "C" void app_main(void) {
     ESP_LOGI(kTag, "Starting JAVIT MARK-S31 Firmware (1024x600 Stark HUD)");
     gHal.init();
     gWifiWeb.initAndStart();
+    if (!gWifiWeb.config().geminiKey.empty()) {
+        gGemini.connect(gWifiWeb.config().geminiKey);
+    }
     gBtAudio.init();
     gSettingsStore.load(gSettings);
 

@@ -134,11 +134,7 @@ bool BoardHal::initAudio() {
         gpio_config(&io);
         setAmplifier(false);
     }
-    // ES8389 Codec บน I2C0 + I2S0 (BCLK=54, WS=47, DOUT=16, DIN=56, MCLK=-1)
-    ESP_LOGI(kTag, "Audio ES8389 configured (BCLK=%d, WS=%d, DOUT=%d, DIN=%d, AMP=%d)",
-             board_cfg::kPinI2sBclk, board_cfg::kPinI2sWs, board_cfg::kPinI2sDout,
-             board_cfg::kPinI2sDin, board_cfg::kPinAmpEn);
-    return true;
+    return _audio.init(_i2cBus, board_cfg::kAudioSampleRate);
 }
 
 bool BoardHal::initStorage() {

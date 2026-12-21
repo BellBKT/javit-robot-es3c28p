@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include "audio_i2s.h"
 #include "touch_gt911.h"
 
 #include <stddef.h>
@@ -36,6 +37,7 @@ public:
     void setBacklight(uint8_t percent);
     void setAmplifier(bool enable);
     bool pollTouch(TouchPoint& out);
+    AudioI2sEs8389& audio() { return _audio; }
     i2c_master_bus_handle_t i2cBus() const { return _i2cBus; }
     BoardStatus status() const;
 
@@ -48,6 +50,7 @@ private:
     void* _panelHandle = nullptr;
     i2c_master_bus_handle_t _i2cBus = nullptr;
     TouchGt911 _touch;
+    AudioI2sEs8389 _audio;
     uint16_t* _fb[2] = {nullptr, nullptr};
 };
 

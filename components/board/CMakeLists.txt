@@ -4,12 +4,14 @@ idf_component_register(
         "src/board_hal.cpp"
         "src/bt_audio.cpp"
         "src/touch_gt911.cpp"
+        "src/audio_i2s.cpp"
     INCLUDE_DIRS
         "include"
     REQUIRES
         esp_driver_gpio
         esp_driver_ledc
         esp_driver_i2c
+        esp_driver_i2s
         freertos
         esp_lcd
         fatfs
