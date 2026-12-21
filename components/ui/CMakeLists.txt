@@ -3,6 +3,8 @@ idf_component_register(
         "src/stark_hud.cpp"
         "src/ui_manager.cpp"
         "src/lvgl_hud.cpp"
+        "src/font_thai_20.c"
+        "src/robot_fallback_img.c"
     INCLUDE_DIRS
         "include"
     REQUIRES

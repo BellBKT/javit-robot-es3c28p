@@ -12,7 +12,19 @@ namespace javit {
 
 namespace {
 constexpr const char* kTag = "CctvViewer";
+constexpr size_t kMaxJpegBytes = 256 * 1024;
 }  // namespace
+
+void CctvViewer::setFallbackUrl(const std::string& url, const std::string& name) {
+    if (url.empty()) return;
+    if (_cameras.empty()) {
+        CameraFeed c;
+        c.id = "cam1";
+        c.name = name;
+        c.snapshotUrl = url;
+        _cameras.push_back(std::move(c));
+    }
+}
 
 bool CctvViewer::loadConfig(const std::string& path) {
     SdGuard guard;
@@ -60,30 +72,53 @@ bool CctvViewer::loadConfig(const std::string& path) {
     return true;
 }
 
+bool CctvViewer::fetchJpegBytes(const std::string& cameraId, std::vector<uint8_t>& outJpeg) {
+    outJpeg.clear();
+    for (auto& cam : _cameras) {
+        if (!cameraId.empty() && cam.id != cameraId) continue;
+        esp_http_client_config_t cfg = {};
+        cfg.url = cam.snapshotUrl.c_str();
+        cfg.timeout_ms = 4000;
+        cfg.buffer_size = 4096;
+        esp_http_client_handle_t client = esp_http_client_init(&cfg);
+        if (!client) return false;
+
+        if (esp_http_client_open(client, 0) != ESP_OK) {
+            cam.online = false;
+            esp_http_client_cleanup(client);
+            return false;
+        }
+        const int64_t contentLen = esp_http_client_fetch_headers(client);
+        if (contentLen > 0 && static_cast<size_t>(contentLen) <= kMaxJpegBytes) {
+            outJpeg.reserve(static_cast<size_t>(contentLen));
+        }
+
+        uint8_t chunk[2048];
+        while (outJpeg.size() < kMaxJpegBytes) {
+            const int r = esp_http_client_read(client, reinterpret_cast<char*>(chunk), sizeof(chunk));
+            if (r <= 0) break;
+            const size_t avail = kMaxJpegBytes - outJpeg.size();
+            const size_t take = static_cast<size_t>(r) < avail ? static_cast<size_t>(r) : avail;
+            outJpeg.insert(outJpeg.end(), chunk, chunk + take);
+        }
+        esp_http_client_close(client);
+        esp_http_client_cleanup(client);
+
+        // ตรวจหัวไฟล์ JPEG (0xFF 0xD8)
+        const bool ok = (outJpeg.size() >= 4 && outJpeg[0] == 0xFF && outJpeg[1] == 0xD8);
+        cam.online = ok;
+        ESP_LOGI(kTag, "Camera %s snapshot: %u bytes (valid=%d)", cam.id.c_str(), (unsigned)outJpeg.size(), ok ? 1 : 0);
+        return ok;
+    }
+    return false;
+}
+
 bool CctvViewer::fetchFrameToPsram(const std::string& cameraId, uint16_t* dstRgb565, int dstW, int dstH) {
     (void)dstRgb565;
     (void)dstW;
     (void)dstH;
-    for (const auto& cam : _cameras) {
-        if (cam.id != cameraId) continue;
-        esp_http_client_config_t cfg = {};
-        cfg.url = cam.snapshotUrl.c_str();
-        cfg.timeout_ms = 3000;
-        esp_http_client_handle_t client = esp_http_client_init(&cfg);
-        if (!client) return false;
-        const esp_err_t err = esp_http_client_open(client, 0);
-        if (err != ESP_OK) {
-            esp_http_client_cleanup(client);
-            return false;
-        }
-        const int64_t len = esp_http_client_fetch_headers(client);
-        ESP_LOGD(kTag, "Camera %s snapshot headers len=%lld", cameraId.c_str(), (long long)len);
-        // TODO: อ่านไบต์ JPEG ลงบัฟเฟอร์ PSRAM แล้วส่งเข้า Hardware JPEG Decoder + PPA scale ลง dstRgb565
-        esp_http_client_close(client);
-        esp_http_client_cleanup(client);
-        return len > 0;
-    }
-    return false;
+    std::vector<uint8_t> jpg;
+    return fetchJpegBytes(cameraId, jpg);
 }
 
 }  // namespace javit

@@ -33,7 +33,8 @@ jobs:
             idf.py merge-bin
             cp build/merged-binary.bin build/JAVIT-factory-esp32s31.bin
             cp build/javit_esp32s31.bin build/JAVIT-app-esp32s31.bin
-            ls -lh build/JAVIT-*.bin
+            python3 -c "import os, zipfile; z=zipfile.ZipFile('build/JAVIT-sdcard-esp32s31.zip','w',zipfile.ZIP_DEFLATED); [z.write(os.path.join(r,f), os.path.relpath(os.path.join(r,f),'sdcard')) for r,_,fs in os.walk('sdcard') for f in fs if r.endswith('javit_s31') or r.endswith('agent')]; z.close()"
+            ls -lh build/JAVIT-*
           ) 2>&1 | tee build_s31.log || {
             grep -E "error:|undefined reference|FAILED:" build_s31.log | head -n 20 | while IFS= read -r l; do echo "::error::${l:0:380}"; done
             exit 1
@@ -56,6 +57,8 @@ jobs:
             ## JAVIT MARK-S31 Firmware (ESP32-S31 — GUITION JC1060F570C 7" 1024×600)
             - **`JAVIT-factory-esp32s31.bin`** — ไฟล์รวมพร้อมแฟลชใบเดียว (แฟลชที่ `0x0000`, ชิป `esp32s31`)
             - **`JAVIT-app-esp32s31.bin`** — ไฟล์อัปเดตแอป/OTA (แฟลชที่ `0x20000`)
+            - **`JAVIT-sdcard-esp32s31.zip`** — ชุดไฟล์สำหรับแตกซิปลงการ์ด MicroSD (`javit_s31/*.565` หุ่นยนต์ Iron Man 11 เฟรม + ไฟล์ตัวอย่าง `agent/`)
           files: |
             build/JAVIT-factory-esp32s31.bin
             build/JAVIT-app-esp32s31.bin
+            build/JAVIT-sdcard-esp32s31.zip

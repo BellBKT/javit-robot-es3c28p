@@ -9,6 +9,7 @@ idf_component_register(
         "src/cctv_viewer.cpp"
         "src/gemini_live_client.cpp"
         "src/wifi_webconfig.cpp"
+        "src/music_player.cpp"
     INCLUDE_DIRS
         "include"
     REQUIRES
