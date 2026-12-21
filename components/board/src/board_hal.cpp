@@ -62,7 +62,6 @@ bool BoardHal::initDisplay() {
     cfg.timings.flags.pclk_active_neg = board_cfg::kLcdPclkActiveNeg ? 1 : 0;
 
     cfg.data_width = 16;
-    cfg.bits_per_pixel = 16;
     cfg.num_fbs = 2;
     cfg.dma_burst_size = 64;
     cfg.hsync_gpio_num = static_cast<gpio_num_t>(board_cfg::kPinLcdHsync);
