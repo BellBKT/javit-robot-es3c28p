@@ -9,6 +9,7 @@
 #include "bt_audio.h"
 #include "cctv_viewer.h"
 #include "gemini_live_client.h"
+#include "lvgl_hud.h"
 #include "memory_store.h"
 #include "settings.h"
 #include "smart_routines.h"
@@ -38,20 +39,31 @@ javit::GeminiLiveClient gGemini;
 javit::SmartRoutines* gRoutines = nullptr;
 javit::AgentTools* gTools = nullptr;
 javit::UiManager* gUi = nullptr;
+javit::ui::LvglStarkHud gLvglHud;
 
 void uiTask(void* arg) {
     (void)arg;
-    bool wasPressed = false;
     while (true) {
-        javit::TouchPoint tp{};
-        if (gHal.pollTouch(tp)) {
-            if (tp.pressed && (!wasPressed || (gUi && gUi->currentScreen() == javit::ui::ActiveScreen::MusicEq))) {
-                if (gUi) gUi->handleTouch(tp.x, tp.y);
-            }
-            wasPressed = tp.pressed;
+        if (gLvglHud.isReady()) {
+            gLvglHud.tickAndRender(16);
+        } else if (gUi) {
+            gUi->renderFrame();
         }
-        if (gUi) gUi->renderFrame();
-        vTaskDelay(pdMS_TO_TICKS(33));  // ~30 FPS บน Core 1
+        vTaskDelay(pdMS_TO_TICKS(16));  // ~60 FPS LVGL / Stark HUD บน Core 1
+    }
+}
+
+void audioTask(void* arg) {
+    (void)arg;
+    int16_t pcmBuf[320];  // 10 ms @ 16kHz stereo
+    while (true) {
+        if (gHal.audio().isReady()) {
+            const size_t n = gHal.audio().readMic(pcmBuf, 320, 20);
+            if (n > 0 && gGemini.isConnected()) {
+                gGemini.sendPcmAudio(pcmBuf, n);
+            }
+        }
+        vTaskDelay(pdMS_TO_TICKS(10));
     }
 }
 
@@ -101,8 +113,10 @@ extern "C" void app_main(void) {
     gTools = new javit::AgentTools(gSettings, gSettingsStore, gMemory);
     gUi = new javit::UiManager(gHal, gSettings, *gTools, gAudioEq, gSwitches, *gRoutines, gCctv);
     gUi->begin();
+    gLvglHud.init(gHal, gAudioEq, gSwitches);
 
-    // แยก Core 1 สำหรับ Stark HUD 1024x600 และ Core 0 สำหรับงานระบบ/Timer/เสียง/เครือข่าย
-    xTaskCreatePinnedToCore(uiTask, "javit_hud", 8192, nullptr, 5, nullptr, 1);
+    // แยก Core 1 สำหรับ LVGL Stark HUD 1024x600 และ Core 0 สำหรับเสียง ES8389 / Gemini / ระบบ
+    xTaskCreatePinnedToCore(uiTask, "javit_hud", 12288, nullptr, 5, nullptr, 1);
+    xTaskCreatePinnedToCore(audioTask, "javit_audio", 8192, nullptr, 6, nullptr, 0);
     xTaskCreatePinnedToCore(systemTask, "javit_sys", 4096, nullptr, 2, nullptr, 0);
 }

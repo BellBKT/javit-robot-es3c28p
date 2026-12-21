@@ -2,6 +2,7 @@ idf_component_register(
     SRCS
         "src/stark_hud.cpp"
         "src/ui_manager.cpp"
+        "src/lvgl_hud.cpp"
     INCLUDE_DIRS
         "include"
     REQUIRES

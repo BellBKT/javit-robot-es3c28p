@@ -3,6 +3,7 @@
 #include "sd_guard.h"
 
 #include <stdio.h>
+#include <string.h>
 
 #include "cJSON.h"
 #include "esp_http_client.h"
@@ -104,7 +105,27 @@ bool TuyaSwitchController::setByVoiceName(const std::string& roomOrName, bool on
 
 bool TuyaSwitchController::dispatchCommand(const SmartSwitch& sw, bool targetOn) {
     ESP_LOGI(kTag, "Switch [%s] (%s) -> %s", sw.name.c_str(), sw.dpCode.c_str(), targetOn ? "ON" : "OFF");
-    // TODO: ส่งคำสั่งจริงผ่าน esp_http_client (Tuya Cloud / Home Assistant) หรือ esp_zigbee_core
+    if (sw.via == SwitchTransport::HomeAssistant || sw.via == SwitchTransport::TuyaLocalLan) {
+        cJSON* body = cJSON_CreateObject();
+        cJSON_AddStringToObject(body, "entity_id", sw.id.c_str());
+        cJSON_AddBoolToObject(body, "state", targetOn ? 1 : 0);
+        char* payload = cJSON_PrintUnformatted(body);
+        if (payload) {
+            esp_http_client_config_t cfg = {};
+            cfg.url = "http://homeassistant.local:8123/api/webhook/javit_switch";
+            cfg.method = HTTP_METHOD_POST;
+            cfg.timeout_ms = 2000;
+            esp_http_client_handle_t client = esp_http_client_init(&cfg);
+            if (client) {
+                esp_http_client_set_header(client, "Content-Type", "application/json");
+                esp_http_client_set_post_field(client, payload, strlen(payload));
+                esp_http_client_perform(client);
+                esp_http_client_cleanup(client);
+            }
+            cJSON_free(payload);
+        }
+        cJSON_Delete(body);
+    }
     return true;
 }
 
