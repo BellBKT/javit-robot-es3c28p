@@ -4961,10 +4961,7 @@ const lv_image_dsc_t javit_robot_fallback_img = {
         .w = 180,
         .h = 220,
         .stride = 360,
-        .reserved_2 = 0,
     },
     .data_size = sizeof(javit_robot_fallback_map),
     .data = javit_robot_fallback_map,
-    .reserved = NULL,
-    .reserved_2 = NULL,
 };

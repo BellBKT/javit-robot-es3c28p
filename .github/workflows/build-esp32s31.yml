@@ -27,16 +27,16 @@ jobs:
           git config --global --add safe.directory '*'
           source "${IDF_PATH:-/opt/esp/idf}/export.sh"
           idf.py --version
-          (
-            set -e
-            idf.py --preview set-target esp32s31
-            idf.py build
-            idf.py merge-bin
-            cp build/merged-binary.bin build/JAVIT-factory-esp32s31.bin
-            cp build/javit_esp32s31.bin build/JAVIT-app-esp32s31.bin
-            python3 -c "import os, zipfile; z=zipfile.ZipFile('build/JAVIT-sdcard-esp32s31.zip','w',zipfile.ZIP_DEFLATED); [z.write(os.path.join(r,f), os.path.relpath(os.path.join(r,f),'sdcard')) for r,_,fs in os.walk('sdcard') for f in fs if r.endswith('javit_s31') or r.endswith('agent')]; z.close()"
+          run_build() {
+            idf.py --preview set-target esp32s31 || return 1
+            idf.py build || return 1
+            idf.py merge-bin || return 1
+            cp build/merged-binary.bin build/JAVIT-factory-esp32s31.bin || return 1
+            cp build/javit_esp32s31.bin build/JAVIT-app-esp32s31.bin || return 1
+            python3 -c "import os, zipfile; z=zipfile.ZipFile('build/JAVIT-sdcard-esp32s31.zip','w',zipfile.ZIP_DEFLATED); [z.write(os.path.join(r,f), os.path.relpath(os.path.join(r,f),'sdcard')) for r,_,fs in os.walk('sdcard') for f in fs if r.endswith('javit_s31') or r.endswith('agent')]; z.close()" || return 1
             ls -lh build/JAVIT-*
-          ) 2>&1 | tee build_s31.log || {
+          }
+          run_build 2>&1 | tee build_s31.log || {
             grep -E "error:|undefined reference|FAILED:" build_s31.log | head -n 20 | while IFS= read -r l; do echo "::error::${l:0:380}"; done
             exit 1
           }
