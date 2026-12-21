@@ -65,13 +65,13 @@ bool BoardHal::initDisplay() {
     cfg.bits_per_pixel = 16;
     cfg.num_fbs = 2;
     cfg.dma_burst_size = 64;
-    cfg.hsync_gpio_num = board_cfg::kPinLcdHsync;
-    cfg.vsync_gpio_num = board_cfg::kPinLcdVsync;
-    cfg.de_gpio_num = board_cfg::kPinLcdDe;
-    cfg.pclk_gpio_num = board_cfg::kPinLcdPclk;
-    cfg.disp_gpio_num = board_cfg::kPinLcdDisp;
+    cfg.hsync_gpio_num = static_cast<gpio_num_t>(board_cfg::kPinLcdHsync);
+    cfg.vsync_gpio_num = static_cast<gpio_num_t>(board_cfg::kPinLcdVsync);
+    cfg.de_gpio_num = static_cast<gpio_num_t>(board_cfg::kPinLcdDe);
+    cfg.pclk_gpio_num = static_cast<gpio_num_t>(board_cfg::kPinLcdPclk);
+    cfg.disp_gpio_num = static_cast<gpio_num_t>(board_cfg::kPinLcdDisp);
     for (int i = 0; i < 16; ++i) {
-        cfg.data_gpio_nums[i] = board_cfg::kLcdDataPins[i];
+        cfg.data_gpio_nums[i] = static_cast<gpio_num_t>(board_cfg::kLcdDataPins[i]);
     }
     cfg.flags.fb_in_psram = 1;
 
