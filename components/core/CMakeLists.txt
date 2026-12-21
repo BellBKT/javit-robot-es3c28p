@@ -13,6 +13,5 @@ idf_component_register(
     REQUIRES
         board
         nvs_flash
-        json
         esp_http_client
 )
