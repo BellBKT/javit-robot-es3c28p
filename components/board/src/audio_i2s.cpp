@@ -2,6 +2,7 @@
 
 #include "board_pins.h"
 #include "esp_log.h"
+#include "freertos/FreeRTOS.h"
 
 namespace javit {
 

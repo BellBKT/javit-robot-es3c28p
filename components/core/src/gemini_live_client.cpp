@@ -5,6 +5,7 @@
 #include "cJSON.h"
 #include "esp_log.h"
 #include "esp_websocket_client.h"
+#include "freertos/FreeRTOS.h"
 
 namespace javit {
 
