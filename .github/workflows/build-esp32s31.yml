@@ -30,8 +30,10 @@ jobs:
           (
             idf.py --preview set-target esp32s31
             idf.py build
-            idf.py merge-bin -o build/JAVIT-factory-esp32s31.bin
+            idf.py merge-bin
+            cp build/merged-binary.bin build/JAVIT-factory-esp32s31.bin
             cp build/javit_esp32s31.bin build/JAVIT-app-esp32s31.bin
+            ls -lh build/JAVIT-*.bin
           ) 2>&1 | tee build_s31.log || {
             grep -E "error:|undefined reference|FAILED:" build_s31.log | head -n 20 | while IFS= read -r l; do echo "::error::${l:0:380}"; done
             exit 1
