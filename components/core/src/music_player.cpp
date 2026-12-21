@@ -86,7 +86,7 @@ void MusicPlayer::stop() {
     _paused = false;
 }
 
-void MusicPlayer::pumpAudio(AudioEq15Band& eq, AudioI2s& i2s, BtAudioManager& bt) {
+void MusicPlayer::pumpAudio(AudioEq15Band& eq, AudioI2sEs8389& i2s, BtAudioManager& bt) {
     if (!_playing || _paused || !_file) return;
 
     int16_t pcm[kChunkFrames * 2];
@@ -109,7 +109,7 @@ void MusicPlayer::pumpAudio(AudioEq15Band& eq, AudioI2s& i2s, BtAudioManager& bt
     if (bt.outputRoute() == AudioOutputRoute::BluetoothSpeaker) {
         bt.pushPcm(pcm, frames * 2);
     } else if (i2s.isReady()) {
-        i2s.writeSpeaker(pcm, frames * 2, 20);
+        i2s.writeSpeaker(pcm, frames, 20);
     }
 }
 
