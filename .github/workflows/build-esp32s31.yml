@@ -33,7 +33,7 @@ jobs:
             idf.py merge-bin -o build/JAVIT-factory-esp32s31.bin
             cp build/javit_esp32s31.bin build/JAVIT-app-esp32s31.bin
           ) 2>&1 | tee build_s31.log || {
-            tail -n 30 build_s31.log | while IFS= read -r l; do echo "::error::${l:0:380}"; done
+            grep -E "error:|undefined reference|FAILED:" build_s31.log | head -n 20 | while IFS= read -r l; do echo "::error::${l:0:380}"; done
             exit 1
           }
 
