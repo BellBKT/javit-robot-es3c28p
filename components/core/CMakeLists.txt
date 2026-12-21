@@ -8,10 +8,15 @@ idf_component_register(
         "src/smart_routines.cpp"
         "src/cctv_viewer.cpp"
         "src/gemini_live_client.cpp"
+        "src/wifi_webconfig.cpp"
     INCLUDE_DIRS
         "include"
     REQUIRES
         board
         nvs_flash
         esp_http_client
+        esp_http_server
+        esp_wifi
+        esp_netif
+        esp_event
 )

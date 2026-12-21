@@ -27,6 +27,7 @@ public:
 
     bool begin();
     void renderFrame();
+    void handleTouch(int x, int y);
 
     void setScreen(ui::ActiveScreen screen);
     void setMood(ui::RobotMood mood);

@@ -13,6 +13,7 @@
 #include "smart_routines.h"
 #include "tuya_switch.h"
 #include "ui_manager.h"
+#include "wifi_webconfig.h"
 
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
@@ -30,6 +31,7 @@ javit::MemoryStore gMemory;
 javit::AudioEq15Band gAudioEq(48000.0f);
 javit::TuyaSwitchController gSwitches;
 javit::CctvViewer gCctv;
+javit::WifiWebConfig gWifiWeb;
 
 javit::SmartRoutines* gRoutines = nullptr;
 javit::AgentTools* gTools = nullptr;
@@ -37,7 +39,15 @@ javit::UiManager* gUi = nullptr;
 
 void uiTask(void* arg) {
     (void)arg;
+    bool wasPressed = false;
     while (true) {
+        javit::TouchPoint tp{};
+        if (gHal.pollTouch(tp)) {
+            if (tp.pressed && (!wasPressed || (gUi && gUi->currentScreen() == javit::ui::ActiveScreen::MusicEq))) {
+                if (gUi) gUi->handleTouch(tp.x, tp.y);
+            }
+            wasPressed = tp.pressed;
+        }
         if (gUi) gUi->renderFrame();
         vTaskDelay(pdMS_TO_TICKS(33));  // ~30 FPS บน Core 1
     }
@@ -70,6 +80,7 @@ extern "C" void app_main(void) {
 
     ESP_LOGI(kTag, "Starting JAVIT MARK-S31 Firmware (1024x600 Stark HUD)");
     gHal.init();
+    gWifiWeb.initAndStart();
     gBtAudio.init();
     gSettingsStore.load(gSettings);
 

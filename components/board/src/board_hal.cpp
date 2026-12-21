@@ -105,10 +105,25 @@ bool BoardHal::initDisplay() {
 }
 
 bool BoardHal::initTouch() {
-    // GT911 ใช้ I2C0 (SDA=GPIO2, SCL=GPIO3, 400kHz, addr=0x5D, ไม่ต่อ INT/RST)
-    ESP_LOGI(kTag, "Touch GT911 configured on I2C0 (SDA=%d, SCL=%d, addr=0x%02X)",
-             board_cfg::kPinI2cSda, board_cfg::kPinI2cScl, board_cfg::kTouchI2cAddr);
-    return true;
+    // สร้างบัส I2C0 (SDA=GPIO2, SCL=GPIO3) ใช้ร่วมกันระหว่าง GT911 และ ES8389
+    i2c_master_bus_config_t busCfg = {};
+    busCfg.i2c_port = static_cast<i2c_port_num_t>(board_cfg::kI2cPort);
+    busCfg.sda_io_num = static_cast<gpio_num_t>(board_cfg::kPinI2cSda);
+    busCfg.scl_io_num = static_cast<gpio_num_t>(board_cfg::kPinI2cScl);
+    busCfg.clk_source = I2C_CLK_SRC_DEFAULT;
+    busCfg.glitch_ignore_cnt = 7;
+    busCfg.flags.enable_internal_pullup = 1;
+
+    esp_err_t err = i2c_new_master_bus(&busCfg, &_i2cBus);
+    if (err != ESP_OK || !_i2cBus) {
+        ESP_LOGE(kTag, "i2c_new_master_bus failed: %d", (int)err);
+        return false;
+    }
+    return _touch.init(_i2cBus, board_cfg::kTouchI2cAddr, board_cfg::kI2cFreqHz);
+}
+
+bool BoardHal::pollTouch(TouchPoint& out) {
+    return _touch.read(out);
 }
 
 bool BoardHal::initAudio() {

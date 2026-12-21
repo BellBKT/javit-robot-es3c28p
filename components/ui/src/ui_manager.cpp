@@ -57,6 +57,56 @@ void UiManager::setWeather(const std::string& location, float tempC, int pm25) {
     _pm25 = pm25;
 }
 
+void UiManager::handleTouch(int x, int y) {
+    // 1. แถบเมนูด้านบน (0..54 px) แบ่งปุ่มสลับหน้า 5 หน้าทางขวาของแถบ
+    if (y < ui::kTopBarH) {
+        if (x >= 460 && x < 570) setScreen(ui::ActiveScreen::Home);
+        else if (x >= 570 && x < 680) setScreen(ui::ActiveScreen::MusicEq);
+        else if (x >= 680 && x < 790) setScreen(ui::ActiveScreen::Switches);
+        else if (x >= 790 && x < 900) setScreen(ui::ActiveScreen::CameraTimer);
+        else if (x >= 900) setScreen(ui::ActiveScreen::Settings);
+        return;
+    }
+
+    // 2. หน้า Home: แตะฝั่งขวาด้านล่างเพื่อสลับ SplitDashboard <-> FullFace
+    if (_screen == ui::ActiveScreen::Home && y > ui::kScreenH - 80) {
+        const HomeLayout next = (_settings.homeLayout == HomeLayout::SplitDashboard)
+                                    ? HomeLayout::FullFace
+                                    : HomeLayout::SplitDashboard;
+        _tools.setHomeLayout(next);
+        return;
+    }
+
+    // 3. หน้า Music & Pro EQ 15 แบนด์: ใช้นิ้วลากปรับค่า dB (-12..+12) ได้ทั้ง 15 ย่านความถี่จริง
+    if (_screen == ui::ActiveScreen::MusicEq && y >= ui::kTopBarH + 116) {
+        const int pad = 30;
+        const int innerW = ui::kScreenW - pad * 2;
+        if (x >= pad && x < pad + innerW) {
+            int band = (x - pad) * kEqBands / innerW;
+            if (band < 0) band = 0;
+            if (band >= kEqBands) band = kEqBands - 1;
+            const int topY = ui::kTopBarH + 130;
+            const int botY = ui::kScreenH - 28;
+            float norm = 1.0f - static_cast<float>(y - topY) / static_cast<float>(botY - topY);
+            if (norm < 0.0f) norm = 0.0f;
+            if (norm > 1.0f) norm = 1.0f;
+            _eq.setBandGain(band, norm * 24.0f - 12.0f);
+        }
+        return;
+    }
+
+    // 4. หน้า Switches: แตะเปิด-ปิดสวิตช์ไฟ Tuya ทั้ง 8 ช่อง (4x2)
+    if (_screen == ui::ActiveScreen::Switches && y >= ui::kTopBarH + 54 && y < ui::kScreenH - 60) {
+        int col = (x - 18) * 4 / (ui::kScreenW - 36);
+        int row = (y - (ui::kTopBarH + 54)) / 196;
+        int idx = row * 4 + col;
+        const auto& list = _switches.switches();
+        if (idx >= 0 && idx < static_cast<int>(list.size())) {
+            _switches.toggle(list[idx].id);
+        }
+    }
+}
+
 void UiManager::renderFrame() {
     uint16_t* fb = _hal.framebuffer(_fbIndex);
     if (!fb) return;
