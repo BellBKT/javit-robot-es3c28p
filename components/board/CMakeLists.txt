@@ -1,0 +1,14 @@
+idf_component_register(
+    SRCS
+        "src/sd_guard.cpp"
+        "src/board_hal.cpp"
+        "src/bt_audio.cpp"
+    INCLUDE_DIRS
+        "include"
+    REQUIRES
+        driver
+        freertos
+        esp_lcd
+        fatfs
+        sdmmc
+)

@@ -1,0 +1,33 @@
+name: Build JAVIT ESP32-S31 Firmware
+
+on:
+  push:
+    branches:
+      - esp32s31
+  workflow_dispatch:
+
+jobs:
+  build-esp32s31:
+    runs-on: ubuntu-latest
+    container:
+      image: espressif/idf:latest
+    steps:
+      - name: Checkout esp32s31 branch
+        uses: actions/checkout@v4
+
+      - name: Check ESP-IDF version
+        run: idf.py --version
+
+      - name: Configure and Build (esp32s31)
+        run: |
+          idf.py set-target esp32s31
+          idf.py build
+
+      - name: Upload Firmware Artifacts (.bin)
+        uses: actions/upload-artifact@v4
+        with:
+          name: javit-esp32s31-firmware
+          path: |
+            build/javit_esp32s31.bin
+            build/bootloader/bootloader.bin
+            build/partition_table/partition-table.bin

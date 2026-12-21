@@ -1,0 +1,1279 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>JAVIT MARK-S31 // STARK HUD 1024×600</title>
+<style>
+  :root {
+    --bg: #02060e;
+    --bg-deep: #010409;
+    --panel: rgba(5, 16, 30, 0.86);
+    --panel-hi: rgba(8, 28, 50, 0.9);
+    --cyan: #00e5ff;
+    --cyan-dim: rgba(0, 229, 255, 0.25);
+    --cyan-glow: rgba(0, 229, 255, 0.55);
+    --gold: #ffb703;
+    --gold-dim: rgba(255, 183, 3, 0.25);
+    --green: #00ffa3;
+    --red: #ff3b5c;
+    --text: #e6fbff;
+    --dim: #79a7be;
+  }
+  * { box-sizing: border-box; user-select: none; }
+  body {
+    margin: 0; min-height: 100vh;
+    background:
+      radial-gradient(circle at 50% 0%, rgba(0, 180, 255, 0.14) 0%, transparent 55%),
+      radial-gradient(circle at 80% 90%, rgba(255, 183, 3, 0.08) 0%, transparent 45%),
+      #02050b;
+    color: var(--text);
+    font-family: "Segoe UI", "Leelawadee UI", "Tahoma", sans-serif;
+    display: flex; flex-direction: column; align-items: center;
+    padding: 14px 12px 24px; gap: 10px;
+  }
+
+  /* แถบควบคุมจำลองด้านนอกจอ */
+  .toolbar {
+    width: 100%; max-width: 1060px;
+    background: rgba(4, 13, 24, 0.92);
+    border: 1px solid var(--cyan-dim);
+    border-radius: 10px; padding: 9px 14px;
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+    box-shadow: 0 0 24px rgba(0, 229, 255, 0.08);
+  }
+  .tb-title { font-size: 13.5px; font-weight: 800; color: var(--cyan); letter-spacing: 1px; }
+  .tb-sub { font-size: 11px; color: var(--dim); }
+  .ctrl-group { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+  .ctrl-btn {
+    background: rgba(0, 229, 255, 0.06); color: var(--text);
+    border: 1px solid var(--cyan-dim); border-radius: 5px;
+    padding: 4px 9px; font-size: 11.5px; cursor: pointer; transition: 0.15s;
+  }
+  .ctrl-btn:hover { border-color: var(--cyan); box-shadow: 0 0 10px rgba(0,229,255,0.28); }
+  .ctrl-btn.active {
+    background: var(--cyan); color: #02101a; border-color: var(--cyan); font-weight: 800;
+    box-shadow: 0 0 14px rgba(0,229,255,0.55);
+  }
+  .ctrl-btn.gold.active {
+    background: var(--gold); color: #190f00; border-color: var(--gold);
+    box-shadow: 0 0 14px rgba(255,183,3,0.55);
+  }
+
+  /* กรอบฮาร์ดแวร์จอ 7 นิ้ว 1024x600 */
+  .bezel {
+    padding: 12px; border-radius: 20px;
+    background: linear-gradient(145deg, #162030, #070b12);
+    border: 1px solid rgba(0, 229, 255, 0.22);
+    box-shadow: 0 28px 70px rgba(0, 0, 0, 0.85), 0 0 36px rgba(0, 229, 255, 0.12);
+    max-width: 100%; overflow: auto;
+  }
+  .screen {
+    width: 1024px; height: 600px;
+    background-color: var(--bg);
+    background-image:
+      linear-gradient(rgba(0, 229, 255, 0.035) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0, 229, 255, 0.035) 1px, transparent 1px),
+      radial-gradient(circle at 30% 50%, rgba(0, 175, 255, 0.12) 0%, transparent 58%);
+    background-size: 32px 32px, 32px 32px, 100% 100%;
+    border-radius: 10px; overflow: hidden;
+    position: relative; border: 1px solid rgba(0, 229, 255, 0.35);
+    display: flex; flex-direction: column;
+  }
+  /* เส้นสแกนฮอโลแกรมบางๆ */
+  .screen::after {
+    content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 40;
+    background: repeating-linear-gradient(0deg, rgba(0, 229, 255, 0.018) 0px, rgba(0, 229, 255, 0.018) 1px, transparent 1px, transparent 3px);
+  }
+
+  /* แถบ HUD ด้านบนสไตล์หมวก Iron Man */
+  .topbar {
+    height: 54px; padding: 0 14px;
+    display: flex; align-items: center; justify-content: space-between;
+    background: linear-gradient(180deg, rgba(3, 18, 34, 0.96) 0%, rgba(2, 10, 20, 0.88) 100%);
+    border-bottom: 1px solid rgba(0, 229, 255, 0.4);
+    box-shadow: 0 2px 18px rgba(0, 229, 255, 0.14);
+    flex-shrink: 0; z-index: 10;
+  }
+  .topbar-left { display: flex; align-items: center; gap: 10px; }
+  .arc-mini {
+    width: 24px; height: 24px; border-radius: 50%;
+    border: 2px solid var(--cyan);
+    box-shadow: 0 0 12px var(--cyan), inset 0 0 8px var(--cyan);
+    display: flex; align-items: center; justify-content: center;
+    animation: pulseArc 2.4s infinite ease-in-out;
+  }
+  .arc-mini::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #fff; box-shadow: 0 0 8px var(--cyan); }
+  @keyframes pulseArc { 0%,100% { opacity: 0.85; transform: scale(1); } 50% { opacity: 1; transform: scale(1.08); } }
+  @keyframes spinSlow { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+  @keyframes spinRev { from { transform: rotate(360deg); } to { transform: rotate(0deg); } }
+
+  .brand-name { font-size: 16px; font-weight: 900; letter-spacing: 1.8px; color: var(--cyan); text-shadow: 0 0 10px rgba(0,229,255,0.55); }
+  .hud-pill {
+    font-size: 10.5px; padding: 3px 8px; letter-spacing: 0.5px;
+    background: rgba(0, 229, 255, 0.08); border: 1px solid rgba(0, 229, 255, 0.35);
+    color: var(--cyan); clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
+  }
+  .hud-pill.gold { color: var(--gold); border-color: rgba(255,183,3,0.45); background: rgba(255,183,3,0.09); }
+
+  .topbar-right { display: flex; align-items: center; gap: 5px; }
+  .nav-btn {
+    background: rgba(0, 229, 255, 0.06); color: #a7d9e8;
+    border: 1px solid rgba(0, 229, 255, 0.28);
+    padding: 6px 11px; font-size: 12px; font-weight: 600; cursor: pointer;
+    clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+    transition: 0.16s;
+  }
+  .nav-btn:hover { color: #fff; border-color: var(--cyan); background: rgba(0, 229, 255, 0.16); }
+  .nav-btn.active {
+    background: linear-gradient(90deg, rgba(0, 229, 255, 0.32), rgba(0, 160, 255, 0.18));
+    border-color: var(--cyan); color: #fff; font-weight: 800;
+    box-shadow: 0 0 14px rgba(0, 229, 255, 0.35);
+  }
+
+  .content { flex: 1; position: relative; display: flex; overflow: hidden; }
+
+  /* การ์ดสไตล์ Stark HUD มุมตัดเฉียง */
+  .hud-card {
+    position: relative;
+    background: var(--panel);
+    border: 1px solid rgba(0, 229, 255, 0.32);
+    border-radius: 6px;
+    padding: 12px 14px;
+    box-shadow: inset 0 0 22px rgba(0, 229, 255, 0.06);
+  }
+  .hud-card::before, .hud-card::after {
+    content: ""; position: absolute; width: 12px; height: 12px; pointer-events: none;
+  }
+  .hud-card::before { top: -1px; left: -1px; border-top: 2px solid var(--cyan); border-left: 2px solid var(--cyan); }
+  .hud-card::after { bottom: -1px; right: -1px; border-bottom: 2px solid var(--cyan); border-right: 2px solid var(--cyan); }
+  .hud-label {
+    font-size: 11px; font-weight: 800; letter-spacing: 1px; color: var(--cyan);
+    text-transform: uppercase; display: flex; align-items: center; gap: 6px;
+  }
+  .hud-label::before { content: ""; width: 6px; height: 6px; background: var(--gold); box-shadow: 0 0 8px var(--gold); }
+
+  /* ปุ่ม HUD */
+  .hud-btn {
+    background: linear-gradient(180deg, rgba(0, 229, 255, 0.14), rgba(0, 120, 180, 0.08));
+    border: 1px solid rgba(0, 229, 255, 0.4); color: var(--text);
+    padding: 8px 10px; font-size: 12.5px; font-weight: 700; cursor: pointer;
+    clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+    transition: 0.16s; text-align: center;
+  }
+  .hud-btn:hover { border-color: var(--cyan); background: rgba(0, 229, 255, 0.24); box-shadow: 0 0 14px rgba(0,229,255,0.28); }
+  .hud-btn.active, .hud-btn.on {
+    background: linear-gradient(180deg, rgba(0, 229, 255, 0.35), rgba(0, 160, 220, 0.2));
+    border-color: var(--cyan); color: #fff; box-shadow: 0 0 16px rgba(0,229,255,0.4);
+  }
+  .hud-btn.gold {
+    border-color: rgba(255, 183, 3, 0.55); color: var(--gold);
+    background: linear-gradient(180deg, rgba(255, 183, 3, 0.16), rgba(255, 120, 0, 0.06));
+  }
+  .hud-btn.danger { border-color: rgba(255, 59, 92, 0.55); color: #ff8fa3; background: rgba(255, 59, 92, 0.1); }
+
+  /* ===== หน้าหลัก (Split HUD 560+464 & Full Hologram 1024) ===== */
+  .split-left {
+    width: 560px; height: 100%; position: relative;
+    display: flex; align-items: center; justify-content: center;
+    border-right: 1px solid rgba(0, 229, 255, 0.28);
+    background: radial-gradient(circle at center, rgba(0, 185, 255, 0.16) 0%, #02060e 72%);
+    overflow: hidden;
+  }
+  .split-right {
+    width: 464px; height: 100%; padding: 14px;
+    display: flex; flex-direction: column; gap: 11px;
+    background: rgba(2, 8, 18, 0.72);
+  }
+  .full-stage {
+    width: 100%; height: 100%; position: relative;
+    display: flex; align-items: center; justify-content: center;
+    background: radial-gradient(circle at center, rgba(0, 195, 255, 0.18) 0%, #02060e 70%);
+    overflow: hidden;
+  }
+
+  /* วงแหวน Arc HUD + หุ่นยนต์ JAVIT แบบโปร่งใสไร้พื้นหลัง ขยายใหญ่เต็มพื้นที่จอ */
+  .holo-core {
+    position: relative; width: 496px; height: 496px;
+    display: flex; align-items: center; justify-content: center;
+    margin-bottom: 30px;
+  }
+  .holo-core.full { width: 456px; height: 456px; margin-bottom: 84px; }
+  .ring-outer {
+    position: absolute; inset: 0; pointer-events: none;
+    animation: spinSlow 26s linear infinite;
+  }
+  .ring-inner {
+    position: absolute; inset: 20px; pointer-events: none;
+    animation: spinRev 18s linear infinite;
+  }
+  .gif-portal {
+    position: relative; z-index: 2;
+    width: 440px; height: 492px;
+    background: transparent;
+    display: flex; align-items: center; justify-content: center;
+    pointer-events: none;
+  }
+  .holo-core.full .gif-portal { width: 420px; height: 444px; }
+  .gif-portal img.gif-robot {
+    width: 100%; height: 100%; object-fit: contain; display: block;
+    filter: drop-shadow(0 0 18px rgba(0, 229, 255, 0.55)) contrast(1.06) saturate(1.1);
+  }
+  .gif-portal.listening img.gif-robot { filter: drop-shadow(0 0 24px rgba(0,255,163,0.75)) brightness(1.06); }
+  .gif-portal.thinking img.gif-robot  { filter: drop-shadow(0 0 24px rgba(255,183,3,0.75)) brightness(1.06); }
+  .gif-portal.angry img.gif-robot     { filter: drop-shadow(0 0 26px rgba(255,59,92,0.85)) brightness(1.08); }
+
+  .robot3d-frame {
+    width: 100%; height: 100%; border: 0; background: transparent;
+    display: block; pointer-events: none;
+  }
+  .gif-portal img.lineart-img {
+    width: 450px; height: 400px; object-fit: contain; display: block;
+    image-rendering: auto;
+    filter: drop-shadow(0 0 18px rgba(0, 229, 255, 0.78)) brightness(1.12) contrast(1.1);
+    animation: lineartPulse 2.6s ease-in-out infinite;
+  }
+  .holo-core.full .gif-portal img.lineart-img { width: 438px; height: 390px; }
+
+  /* Iron Man HD (880x2000 Transparent PNG) + แสง Arc Reactor และดวงตาเรืองแสงตามอารมณ์ */
+  .hd-wrap {
+    position: relative;
+    height: 100%;
+    aspect-ratio: 880 / 2000;
+    display: flex; align-items: center; justify-content: center;
+    animation: hdFloat 3.6s ease-in-out infinite;
+  }
+  .hd-wrap img.hd-ironman {
+    width: 100%; height: 100%; object-fit: contain; display: block;
+    filter: drop-shadow(0 0 22px rgba(0, 229, 255, 0.45)) contrast(1.05) saturate(1.08);
+  }
+  .gif-portal.listening .hd-wrap img.hd-ironman { filter: drop-shadow(0 0 26px rgba(0, 255, 163, 0.65)) brightness(1.05); }
+  .gif-portal.thinking .hd-wrap img.hd-ironman  { filter: drop-shadow(0 0 26px rgba(255, 183, 3, 0.65)) brightness(1.05); }
+  .gif-portal.speaking .hd-wrap img.hd-ironman  { filter: drop-shadow(0 0 28px rgba(0, 229, 255, 0.78)) brightness(1.07); }
+  .gif-portal.angry .hd-wrap img.hd-ironman     { filter: drop-shadow(0 0 28px rgba(255, 59, 92, 0.85)) brightness(1.06); }
+
+  .arc-glow {
+    position: absolute;
+    left: 49.8%; top: 24.4%;
+    width: 11%; height: 4.8%;
+    transform: translate(-50%, -50%);
+    border-radius: 50%;
+    background: radial-gradient(circle, #ffffff 0%, #7df9ff 40%, rgba(0,229,255,0.6) 70%, transparent 100%);
+    box-shadow: 0 0 20px #00e5ff, 0 0 40px rgba(0,229,255,0.85);
+    mix-blend-mode: screen;
+    animation: reactorPulse 2.2s ease-in-out infinite;
+  }
+  .eye-glow {
+    position: absolute;
+    top: 7.4%;
+    width: 6.2%; height: 1.4%;
+    transform: translate(-50%, -50%);
+    border-radius: 99px;
+    background: #e6ffff;
+    box-shadow: 0 0 10px #00e5ff, 0 0 20px rgba(0,229,255,0.9);
+    mix-blend-mode: screen;
+    animation: eyeBlink 4.8s infinite;
+  }
+  .eye-glow.l { left: 44.5%; }
+  .eye-glow.r { left: 55.2%; }
+
+  .gif-portal.listening .arc-glow, .gif-portal.listening .eye-glow {
+    background: radial-gradient(circle, #ffffff 0%, #6effc8 45%, rgba(0,255,163,0.7) 75%, transparent 100%);
+    box-shadow: 0 0 24px #00ffa3, 0 0 46px rgba(0,255,163,0.9);
+    animation-duration: 1.1s;
+  }
+  .gif-portal.thinking .arc-glow, .gif-portal.thinking .eye-glow {
+    background: radial-gradient(circle, #ffffff 0%, #ffe066 45%, rgba(255,183,3,0.75) 75%, transparent 100%);
+    box-shadow: 0 0 24px #ffb703, 0 0 46px rgba(255,183,3,0.9);
+    animation-duration: 0.9s;
+  }
+  .gif-portal.speaking .arc-glow { animation: reactorSpeak 0.45s ease-in-out infinite; }
+  .gif-portal.angry .arc-glow, .gif-portal.angry .eye-glow {
+    background: radial-gradient(circle, #ffffff 0%, #ff7a90 45%, rgba(255,59,92,0.8) 75%, transparent 100%);
+    box-shadow: 0 0 26px #ff3b5c, 0 0 50px rgba(255,59,92,0.95);
+    animation-duration: 0.6s;
+  }
+
+  .gif-portal.listening .hd-wrap { animation: hdListen 1.8s ease-in-out infinite; }
+  .gif-portal.thinking .hd-wrap  { animation: hdThink 2.6s ease-in-out infinite; }
+  .gif-portal.speaking .hd-wrap  { animation: hdSpeak 0.65s ease-in-out infinite; }
+  .gif-portal.happy .hd-wrap, .gif-portal.wave .hd-wrap, .gif-portal.laughing .hd-wrap { animation: hdHappy 0.85s ease-in-out infinite; }
+  .gif-portal.angry .hd-wrap     { animation: hdAngry 0.28s linear infinite; }
+  .gif-portal.sleepy .hd-wrap, .gif-portal.sad .hd-wrap { animation: hdSleep 4.5s ease-in-out infinite; }
+  .gif-portal.surprised .hd-wrap { animation: hdSurprise 0.9s ease-out infinite; }
+
+  .gif-portal.sleepy .arc-glow, .gif-portal.sleepy .eye-glow { opacity: 0.22; animation: none; }
+
+  .scan-beam {
+    display: none; position: absolute; left: 10%; right: 10%; height: 3px;
+    background: linear-gradient(90deg, transparent, var(--gold), #fff, var(--gold), transparent);
+    box-shadow: 0 0 14px var(--gold);
+    mix-blend-mode: screen; pointer-events: none;
+  }
+  .gif-portal.thinking .scan-beam { display: block; animation: scanDown 1.7s linear infinite; }
+
+  @keyframes hdFloat {
+    0%, 100% { transform: translateY(0px) scale(1); }
+    50% { transform: translateY(-7px) scale(1.015); }
+  }
+  @keyframes hdListen {
+    0%, 100% { transform: translateY(-4px) rotate(-2.5deg) scale(1.04); }
+    50% { transform: translateY(-8px) rotate(1.5deg) scale(1.055); }
+  }
+  @keyframes hdThink {
+    0%, 100% { transform: translateY(-5px) rotate(2deg) scale(1.01); }
+    50% { transform: translateY(-13px) rotate(-2deg) scale(1.02); }
+  }
+  @keyframes hdSpeak {
+    0%, 100% { transform: translateY(0px) scale(1.02); }
+    50% { transform: translateY(-6px) scale(1.045); }
+  }
+  @keyframes hdHappy {
+    0%, 100% { transform: translateY(0px) rotate(0deg) scale(1.01); }
+    35% { transform: translateY(-16px) rotate(-2.5deg) scale(1.05); }
+    70% { transform: translateY(-6px) rotate(2.5deg) scale(1.03); }
+  }
+  @keyframes hdAngry {
+    0% { transform: translate(0, 0) scale(1.06); }
+    25% { transform: translate(-3px, -2px) scale(1.07); }
+    50% { transform: translate(3px, 1px) scale(1.06); }
+    75% { transform: translate(-2px, 2px) scale(1.07); }
+    100% { transform: translate(0, 0) scale(1.06); }
+  }
+  @keyframes hdSleep {
+    0%, 100% { transform: translateY(6px) rotate(-2deg) scale(0.97); }
+    50% { transform: translateY(10px) rotate(-4deg) scale(0.96); }
+  }
+  @keyframes hdSurprise {
+    0%, 100% { transform: translateY(0) scale(1.02); }
+    30% { transform: translateY(-14px) scale(1.08); }
+  }
+  @keyframes scanDown {
+    0% { top: 4%; opacity: 0; }
+    15% { opacity: 1; }
+    85% { opacity: 1; }
+    100% { top: 92%; opacity: 0; }
+  }
+  @keyframes reactorPulse {
+    0%, 100% { opacity: 0.82; transform: translate(-50%, -50%) scale(0.95); }
+    50% { opacity: 1; transform: translate(-50%, -50%) scale(1.15); }
+  }
+  @keyframes reactorSpeak {
+    0%, 100% { opacity: 0.78; transform: translate(-50%, -50%) scale(0.92); }
+    50% { opacity: 1; transform: translate(-50%, -50%) scale(1.28); }
+  }
+  @keyframes eyeBlink {
+    0%, 94%, 100% { opacity: 0.95; transform: translate(-50%, -50%) scaleY(1); }
+    97% { opacity: 0.15; transform: translate(-50%, -50%) scaleY(0.15); }
+  }
+  .gif-portal.listening img.lineart-img { filter: drop-shadow(0 0 22px rgba(0, 255, 163, 0.85)) brightness(1.18); }
+  .gif-portal.thinking img.lineart-img  { filter: drop-shadow(0 0 22px rgba(255, 183, 3, 0.85)) brightness(1.18); }
+  .gif-portal.angry img.lineart-img     { filter: drop-shadow(0 0 22px rgba(255, 59, 92, 0.88)) brightness(1.18); }
+  @keyframes lineartPulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.018); } }
+
+  /* Telemetry ซ้าย/ขวาข้างตัวหุ่นยนต์ */
+  .tele-col {
+    position: absolute; top: 18px; bottom: 56px; width: 96px;
+    display: flex; flex-direction: column; justify-content: space-between;
+    font-size: 10px; color: var(--dim); letter-spacing: 0.6px; pointer-events: none;
+  }
+  .tele-col.left { left: 14px; text-align: left; }
+  .tele-col.right { right: 14px; text-align: right; }
+  .tele-val { font-size: 13px; font-weight: 800; color: var(--cyan); font-family: Consolas, monospace; }
+  .tele-val.gold { color: var(--gold); }
+
+  /* แถบเลือกอารมณ์ GIF 15 แบบด้านล่างฝั่งซ้าย */
+  .mood-strip {
+    position: absolute; left: 12px; right: 12px; bottom: 10px; z-index: 6;
+    display: flex; gap: 4px; overflow-x: auto; padding: 4px 2px;
+  }
+  .mood-chip {
+    flex-shrink: 0; font-size: 10.5px; padding: 3px 8px; cursor: pointer;
+    background: rgba(3, 14, 28, 0.88); color: var(--dim);
+    border: 1px solid rgba(0, 229, 255, 0.25); border-radius: 4px;
+  }
+  .mood-chip.active { background: var(--cyan); color: #02101a; font-weight: 800; border-color: var(--cyan); }
+
+  .clock-row { display: flex; justify-content: space-between; align-items: center; }
+  .clock-time { font-size: 42px; font-weight: 900; line-height: 1; font-family: Consolas, "Segoe UI", monospace; color: #fff; text-shadow: 0 0 14px rgba(0,229,255,0.45); }
+  .clock-date { font-size: 12.5px; color: var(--dim); margin-top: 4px; }
+  .wx-temp { font-size: 28px; font-weight: 900; color: var(--gold); text-align: right; text-shadow: 0 0 10px rgba(255,183,3,0.4); }
+  .wx-meta { font-size: 11.5px; color: var(--dim); text-align: right; margin-top: 2px; }
+
+  .subtitle-card { flex: 1; display: flex; flex-direction: column; justify-content: space-between; }
+  .sub-text { font-size: 18px; line-height: 1.42; color: #f2fdff; margin: 6px 0; }
+  .sub-foot { font-size: 11.5px; color: var(--green); font-family: Consolas, "Segoe UI", sans-serif; }
+
+  .full-subtitle-bar {
+    position: absolute; left: 24px; right: 24px; bottom: 14px; height: 96px; z-index: 8;
+    background: rgba(3, 14, 28, 0.88); border: 1px solid var(--cyan);
+    box-shadow: 0 0 24px rgba(0, 229, 255, 0.25);
+    padding: 12px 18px; display: flex; align-items: center; justify-content: space-between; gap: 14px;
+    clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px);
+  }
+
+  .quick-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .subpage { width: 100%; height: 100%; padding: 14px 18px; display: grid; grid-template-columns: 1fr 1fr; gap: 14px; overflow-y: auto; }
+  .setting-row {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 9px 11px; background: rgba(0, 229, 255, 0.05); border: 1px solid rgba(0, 229, 255, 0.22);
+    border-radius: 6px; margin-bottom: 7px;
+  }
+  .setting-title { font-size: 13.5px; font-weight: 700; }
+  .setting-desc { font-size: 11px; color: var(--dim); margin-top: 2px; }
+  .badge {
+    padding: 4px 10px; font-size: 11.5px; font-weight: 800; cursor: pointer;
+    background: rgba(0, 229, 255, 0.14); color: var(--cyan); border: 1px solid var(--cyan);
+    clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
+  }
+
+  /* ===== เพลง & Pro EQ 15 แบนด์ ===== */
+  .music-layout { width: 100%; height: 100%; padding: 12px 16px; display: flex; flex-direction: column; gap: 10px; }
+  .music-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  .src-tabs { display: flex; gap: 5px; flex-wrap: wrap; }
+  .src-tab {
+    padding: 4px 9px; font-size: 11.5px; cursor: pointer;
+    background: rgba(0, 229, 255, 0.06); border: 1px solid rgba(0, 229, 255, 0.26); color: var(--dim);
+    clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
+  }
+  .src-tab.active { background: var(--cyan); color: #02101a; border-color: var(--cyan); font-weight: 800; }
+  .eq-panel { flex: 1; display: flex; flex-direction: column; justify-content: space-between; }
+  .spec-wrap { height: 58px; width: 100%; background: #020812; border: 1px solid rgba(0,229,255,0.28); border-radius: 6px; margin-top: 7px; overflow: hidden; }
+  .eq-grid {
+    flex: 1;
+    display: grid; grid-template-columns: repeat(15, minmax(0, 1fr)); gap: 4px;
+    background: rgba(2, 9, 19, 0.9); border: 1px solid rgba(0, 229, 255, 0.28); border-radius: 6px;
+    padding: 8px 8px 6px; margin-top: 7px; overflow: hidden;
+  }
+  .eq-col { min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: space-between; }
+  .eq-val { font-size: 10.5px; color: var(--gold); font-weight: 800; height: 15px; font-family: Consolas, monospace; }
+  .eq-slider-wrap { position: relative; width: 100%; height: 170px; display: flex; align-items: center; justify-content: center; }
+  .eq-slider { position: absolute; width: 158px; height: 22px; margin: 0; transform: rotate(-90deg); cursor: pointer; accent-color: var(--cyan); }
+  .eq-freq { font-size: 10.5px; color: var(--cyan); font-weight: 700; white-space: nowrap; font-family: Consolas, monospace; }
+
+  .bt-modal-bg { position: absolute; inset: 0; background: rgba(1, 5, 12, 0.82); display: flex; align-items: center; justify-content: center; z-index: 25; backdrop-filter: blur(4px); }
+  .bt-modal { width: 560px; max-width: 92%; }
+  .bt-item { display: flex; justify-content: space-between; align-items: center; padding: 9px 11px; background: rgba(0,229,255,0.05); border: 1px solid rgba(0,229,255,0.24); border-radius: 6px; margin-bottom: 7px; }
+  .bt-item.connected { border-color: var(--green); background: rgba(0, 255, 163, 0.1); }
+
+  /* ===== สวิตช์ไฟ Tuya (Reactor Cells) ===== */
+  .sw-page { width: 100%; height: 100%; padding: 13px 18px; display: flex; flex-direction: column; gap: 10px; }
+  .sw-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  .sw-grid { flex: 1; display: grid; grid-template-columns: repeat(4, 1fr); grid-template-rows: repeat(2, 1fr); gap: 11px; }
+  .sw-tile {
+    position: relative; padding: 13px 15px; cursor: pointer;
+    background: var(--panel); border: 1px solid rgba(0, 229, 255, 0.28);
+    clip-path: polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px);
+    display: flex; flex-direction: column; justify-content: space-between; transition: 0.18s;
+  }
+  .sw-tile.on {
+    background: linear-gradient(145deg, rgba(255, 183, 3, 0.22), rgba(5, 18, 34, 0.94));
+    border-color: var(--gold); box-shadow: inset 0 0 24px rgba(255, 183, 3, 0.2);
+  }
+  .sw-icon-row { display: flex; justify-content: space-between; align-items: center; }
+  .sw-bulb {
+    width: 36px; height: 36px; border-radius: 50%;
+    border: 2px solid rgba(0, 229, 255, 0.35); color: var(--dim);
+    display: flex; align-items: center; justify-content: center; font-size: 17px;
+  }
+  .sw-tile.on .sw-bulb { border-color: var(--gold); background: var(--gold); color: #1a1000; box-shadow: 0 0 16px var(--gold); }
+  .sw-state { font-size: 11.5px; font-weight: 800; color: var(--dim); letter-spacing: 0.5px; }
+  .sw-tile.on .sw-state { color: var(--gold); }
+  .sw-name { font-size: 15px; font-weight: 800; margin-top: 6px; }
+  .sw-meta { font-size: 11px; color: var(--dim); margin-top: 2px; }
+  .scene-bar { display: grid; grid-template-columns: repeat(4, 1fr); gap: 9px; }
+
+  /* ===== CCTV Target Lock + Timer ===== */
+  .cam-page { width: 100%; height: 100%; padding: 13px 18px; display: grid; grid-template-columns: 1.55fr 1fr; gap: 14px; }
+  .cam-grid { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 10px; height: 100%; }
+  .cam-box {
+    position: relative; overflow: hidden; cursor: pointer;
+    border: 1px solid rgba(0, 229, 255, 0.4); border-radius: 6px;
+    background: radial-gradient(circle at 35% 40%, rgba(0, 120, 180, 0.25) 0%, #030a14 82%);
+    display: flex; flex-direction: column; justify-content: space-between; padding: 10px 12px;
+  }
+  .cam-box.zoom { grid-column: 1 / -1; grid-row: 1 / -1; }
+  .cam-rec { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--green); font-weight: 800; font-family: Consolas, monospace; }
+  .cam-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--red); box-shadow: 0 0 8px var(--red); }
+  .timer-big { font-size: 50px; font-weight: 900; color: var(--cyan); text-align: center; letter-spacing: 3px; font-family: Consolas, monospace; text-shadow: 0 0 16px rgba(0,229,255,0.45); margin: 8px 0; }
+
+  .photo-frame {
+    position: absolute; inset: 0; z-index: 30; cursor: pointer;
+    background: radial-gradient(circle at 20% 20%, rgba(0, 229, 255, 0.22), transparent 50%),
+                radial-gradient(circle at 80% 80%, rgba(255, 183, 3, 0.18), transparent 50%),
+                #030914;
+    display: flex; flex-direction: column; justify-content: space-between; padding: 34px 44px;
+  }
+  .meter { height: 8px; background: #020812; border: 1px solid rgba(0,229,255,0.25); border-radius: 4px; overflow: hidden; margin-top: 5px; }
+  .meter-fill { height: 100%; background: linear-gradient(90deg, var(--cyan), var(--gold)); }
+  .mem-item { display: flex; justify-content: space-between; align-items: center; padding: 9px 12px; background: rgba(0,229,255,0.05); border-left: 3px solid var(--gold); border-radius: 4px; margin-bottom: 8px; }
+  .voice-sim { width: 100%; max-width: 1060px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12px; color: var(--dim); }
+</style>
+</head>
+<body>
+
+<div class="toolbar">
+  <div>
+    <div class="tb-title">J.A.V.I.T. MARK-S31 // STARK HUD 1024×600 (3D Motion Capture 8 ท่าจริง)</div>
+    <div class="tb-sub">ESP32-S31-WROOM-1-N16R16V • 320MHz RISC-V • 16MB PSRAM • Wi-Fi 6 / LAN • Pro EQ 15 แบนด์ • Tuya/Zigbee • CCTV</div>
+  </div>
+  <div class="ctrl-group">
+    <button class="ctrl-btn active" id="btnLayoutSplit" onclick="setLayout('split')">แดชบอร์ด HUD 2 ฝั่ง</button>
+    <button class="ctrl-btn" id="btnLayoutFull" onclick="setLayout('full')">โหมดเต็มจอ HUD</button>
+    <button class="ctrl-btn gold active" id="btnTheme3d" onclick="setTheme('3d')">3D Motion (8 ท่า)</button>
+    <button class="ctrl-btn gold" id="btnThemeHd" onclick="setTheme('hd')">Iron Man HD</button>
+    <button class="ctrl-btn gold" id="btnThemeClassic" onclick="setTheme('classic')">Classic LineArt</button>
+    <button class="ctrl-btn" onclick="state.photoFrame=true; render();">กรอบรูป HD</button>
+    <button class="ctrl-btn" onclick="window.location.href='./studio3d.html'">3D Studio</button>
+  </div>
+</div>
+
+<div class="bezel">
+  <div class="screen">
+    <div class="topbar">
+      <div class="topbar-left">
+        <div class="arc-mini"></div>
+        <div class="brand-name">JAVIT // S31</div>
+        <span class="hud-pill" id="btTopPill">I2S INTERNAL</span>
+        <span class="hud-pill gold" id="timerTopPill" style="display:none;"></span>
+      </div>
+      <div class="topbar-right">
+        <button class="nav-btn active" id="navHome" onclick="setPage('home')">หน้าหลัก</button>
+        <button class="nav-btn" id="navMusic" onclick="setPage('music')">เพลง & EQ</button>
+        <button class="nav-btn" id="navSwitch" onclick="setPage('switches')">สวิตช์ไฟ</button>
+        <button class="nav-btn" id="navCam" onclick="setPage('cam')">กล้อง/เวลา</button>
+        <button class="nav-btn" id="navLang" onclick="setPage('lang')">ภาษา/ประชุม</button>
+        <button class="nav-btn" id="navMem" onclick="setPage('memory')">ความจำ</button>
+        <button class="nav-btn" id="navSet" onclick="setPage('settings')">ระบบ</button>
+      </div>
+    </div>
+
+    <div class="content" id="stage"></div>
+  </div>
+</div>
+
+<div class="voice-sim">
+  <span>ทดสอบคำสั่งเสียง J.A.V.I.T.:</span>
+  <button class="ctrl-btn" onclick="simVoice('จาวิท')">"จาวิท"</button>
+  <button class="ctrl-btn" onclick="simVoice('เปิดไฟห้องนั่งเล่น')">"เปิดไฟห้องนั่งเล่น"</button>
+  <button class="ctrl-btn" onclick="simVoice('จะนอนแล้ว')">"จาวิท จะนอนแล้ว"</button>
+  <button class="ctrl-btn" onclick="simVoice('ตั้งเวลา3นาที')">"ตั้งเวลา 3 นาที"</button>
+  <button class="ctrl-btn" onclick="simVoice('ขอดูกล้องหน้าบ้าน')">"ขอดูกล้องหน้าบ้าน"</button>
+  <button class="ctrl-btn" onclick="simVoice('eqเบส')">"ปรับ EQ เบสหนัก"</button>
+</div>
+
+<script>
+const eqFreqs = ['25', '40', '63', '100', '160', '250', '400', '630', '1k', '1.6k', '2.5k', '4k', '6.3k', '10k', '16k'];
+const eqPresets = {
+  Flat:  [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+  Bass:  [6, 7, 7, 6, 4, 2, 1, 0, 0, 0, 1, 1, 2, 2, 2],
+  Vocal: [-3, -2, -2, -1, 0, 1, 2, 4, 5, 5, 4, 2, 1, 0, -1],
+  Jazz:  [2, 3, 3, 2, 1, 1, 2, 1, -1, -1, 0, 1, 3, 4, 4],
+  Rock:  [5, 5, 4, 3, 1, 0, -1, -1, 0, 1, 3, 4, 5, 5, 5],
+  LoFi:  [3, 4, 4, 3, 2, 1, 1, 0, -1, -2, -3, -4, -6, -7, -8]
+};
+
+// 8 ท่า Motion Capture แท้ (ตัด Goalkeeper_Directing ออกแล้ว)
+const gifMoods = [
+  { id: 'idle',      th: 'พัก (Idle)' },
+  { id: 'listening', th: 'ฟังเพลง/ฟัง' },
+  { id: 'thinking',  th: 'กำลังคิด' },
+  { id: 'speaking',  th: 'กำลังพูด' },
+  { id: 'wave',      th: 'โบกมือ' },
+  { id: 'angry',     th: 'โกรธ' },
+  { id: 'sleepy',    th: 'พักสบายๆ' },
+  { id: 'combat',    th: 'ท่าต่อสู้' },
+];
+
+const state = {
+  layout: 'split',
+  theme: '3d',
+  mood: 'idle',
+  page: 'home',
+  photoFrame: false,
+  brightness: 85,
+  subtitle: 'ระบบ J.A.V.I.T. MARK-S31 พร้อมปฏิบัติงานครับ เรียกชื่อหรือสั่งงานได้เลย',
+  memories: [
+    { id: 1, category: 'เครื่องดื่ม', text: 'เจ้าของชอบดื่มกาแฟดำไม่ใส่น้ำตาล' },
+    { id: 2, category: 'อุปกรณ์', text: 'กำลังพัฒนา JAVIT ESP32-S31 จอ 7 นิ้ว 1024×600 สไตล์ Iron Man HUD' },
+  ],
+  music: {
+    source: 'YouTube Relay',
+    playing: true,
+    track: 'Stark Lab Synthwave — Home Relay (LAN)',
+    preset: 'Bass',
+    eq: [...eqPresets.Bass],
+    btScanning: false,
+    btModal: false,
+    output: 'internal',
+    speakerProfiles: {
+      internal: { preset: 'Vocal', eq: [...eqPresets.Vocal] },
+      'AA:11:22:33:44:01': { preset: 'Bass', eq: [...eqPresets.Bass] },
+      'AA:11:22:33:44:02': { preset: 'Rock', eq: [...eqPresets.Rock] },
+      'AA:11:22:33:44:03': { preset: 'Jazz', eq: [...eqPresets.Jazz] },
+    },
+    btDevices: [
+      { mac: 'AA:11:22:33:44:01', name: 'JBL Charge 5', rssi: -52, connected: false },
+      { mac: 'AA:11:22:33:44:02', name: 'Marshall Acton III', rssi: -64, connected: false },
+      { mac: 'AA:11:22:33:44:03', name: 'Soundbar ห้องนั่งเล่น', rssi: -70, connected: false }
+    ]
+  },
+  roomFilter: 'ทั้งหมด',
+  switches: [
+    { id: 'sw1', name: 'ไฟเพดานหลัก', room: 'ห้องนั่งเล่น', via: 'Tuya Cloud', on: true },
+    { id: 'sw2', name: 'ไฟหลืบทีวี', room: 'ห้องนั่งเล่น', via: 'Tuya LAN', on: true },
+    { id: 'sw3', name: 'โคมไฟหัวเตียง', room: 'ห้องนอน', via: 'Zigbee 3.0', on: false },
+    { id: 'sw4', name: 'ไฟเพดานห้องนอน', room: 'ห้องนอน', via: 'Tuya Cloud', on: false },
+    { id: 'sw5', name: 'ไฟโต๊ะทำงาน', room: 'ห้องทำงาน', via: 'Zigbee 3.0', on: true },
+    { id: 'sw6', name: 'ปลั๊กพัดลม', room: 'ห้องทำงาน', via: 'Tuya LAN', on: false },
+    { id: 'sw7', name: 'ไฟรั้วหน้าบ้าน', room: 'หน้าบ้าน', via: 'Tuya Cloud', on: true },
+    { id: 'sw8', name: 'ไฟโรงจอดรถ', room: 'หน้าบ้าน', via: 'Tuya Cloud', on: false },
+  ],
+  camZoom: null,
+  cameras: [
+    { id: 'c1', name: 'CAM-01 หน้าบ้าน (HiLook MJPEG)', fps: '15 FPS' },
+    { id: 'c2', name: 'CAM-02 โรงจอดรถ', fps: '15 FPS' },
+    { id: 'c3', name: 'CAM-03 สวนหลังบ้าน', fps: '12 FPS' },
+    { id: 'c4', name: 'CAM-04 ห้องนั่งเล่น', fps: '15 FPS' },
+  ],
+  timer: { label: 'STANDBY', sec: 0, running: false },
+  bakStatus: 'VERIFIED (ltm.jsonl + .bak ตรงกัน 100%)'
+};
+
+function currentSpeakerKey() {
+  const activeBt = state.music.btDevices.find(d => d.connected);
+  return (state.music.output === 'bt' && activeBt) ? activeBt.mac : 'internal';
+}
+function saveCurrentSpeakerProfile() {
+  state.music.speakerProfiles[currentSpeakerKey()] = { preset: state.music.preset, eq: [...state.music.eq] };
+}
+function loadCurrentSpeakerProfile() {
+  const prof = state.music.speakerProfiles[currentSpeakerKey()];
+  if (prof) { state.music.preset = prof.preset; state.music.eq = [...prof.eq]; }
+}
+function fmtMMSS(sec) {
+  return String(Math.floor(sec / 60)).padStart(2, '0') + ':' + String(sec % 60).padStart(2, '0');
+}
+function nowTimeStr() { return new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }); }
+function nowDateStr() { return new Date().toLocaleDateString('th-TH', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }); }
+
+function updateToolbar() {
+  document.getElementById('btnLayoutSplit').classList.toggle('active', state.layout === 'split');
+  document.getElementById('btnLayoutFull').classList.toggle('active', state.layout === 'full');
+  document.getElementById('btnTheme3d').classList.toggle('active', state.theme === '3d');
+  document.getElementById('btnThemeHd').classList.toggle('active', state.theme === 'hd');
+  document.getElementById('btnThemeClassic').classList.toggle('active', state.theme === 'classic');
+  const navMap = { navHome:'home', navMusic:'music', navSwitch:'switches', navCam:'cam', navLang:'lang', navMem:'memory', navSet:'settings' };
+  Object.keys(navMap).forEach(id => document.getElementById(id).classList.toggle('active', state.page === navMap[id]));
+  const activeBt = state.music.btDevices.find(d => d.connected);
+  document.getElementById('btTopPill').textContent = (state.music.output === 'bt' && activeBt) ? `BT: ${activeBt.name}` : 'I2S INTERNAL';
+  const tp = document.getElementById('timerTopPill');
+  if (state.timer.sec > 0) { tp.style.display = 'inline-block'; tp.textContent = `T-${fmtMMSS(state.timer.sec)}`; }
+  else { tp.style.display = 'none'; }
+}
+
+function setLayout(l) { state.layout = l; state.page = 'home'; render(); }
+function setTheme(t) { state.theme = t; render(); }
+function setMood(m) {
+  state.mood = m;
+  const fr = document.getElementById('robot3dFrame');
+  if (fr && state.page === 'home' && state.theme === '3d') {
+    fr.contentWindow.postMessage({ type: 'setMood', mood: m }, '*');
+    document.querySelectorAll('.mood-chip').forEach(c => c.classList.toggle('active', c.dataset.mood === m));
+    const mo = gifMoods.find(x => x.id === m) || gifMoods[0];
+    const lbl = document.getElementById('hudMoodLabel');
+    if (lbl) lbl.textContent = `J.A.V.I.T. NEURAL FEED // ${mo.th}`;
+    const tv = document.getElementById('teleMoodVal');
+    if (tv) tv.textContent = m.toUpperCase();
+    return;
+  }
+  render();
+}
+function setPage(p) { state.page = p; render(); }
+function startTimer(label, sec) { state.timer = { label, sec, running: true }; render(); }
+
+function runRoutine(id) {
+  if (id === 'wakeup') {
+    state.switches.forEach(s => { if (s.room === 'ห้องนอน') s.on = true; });
+    applyEqPreset('Vocal'); state.brightness = 90; state.mood = 'happy';
+    state.subtitle = 'WAKE PROTOCOL: เปิดไฟห้องนอนและปรับ EQ ข่าวเช้าเรียบร้อยครับ';
+  } else if (id === 'bedtime') {
+    state.switches.forEach(s => s.on = false);
+    applyEqPreset('LoFi'); state.brightness = 15; state.mood = 'sleepy';
+    startTimer('SLEEP AUDIO OFF', 30 * 60);
+    state.subtitle = 'SLEEP PROTOCOL: ปิดไฟทั้งบ้าน หรี่แสงจอ และตั้งเวลาปิดเพลง 30 นาทีครับ';
+  } else if (id === 'movie') {
+    state.switches.forEach(s => s.on = (s.id === 'sw2'));
+    applyEqPreset('Bass'); state.mood = 'happy';
+    state.subtitle = 'CINEMA PROTOCOL: เปิดไฟหลืบทีวี + เปิด Pro EQ โหมดเบสหนักครับ';
+  } else if (id === 'work') {
+    state.switches.forEach(s => s.on = (s.room === 'ห้องทำงาน'));
+    applyEqPreset('Jazz'); state.mood = 'thinking';
+    startTimer('POMODORO FOCUS', 25 * 60);
+    state.subtitle = 'FOCUS PROTOCOL: เปิดไฟห้องทำงาน + จับเวลา Pomodoro 25 นาทีครับ';
+  }
+  render();
+}
+
+function simVoice(cmd) {
+  if (cmd === 'จาวิท') {
+    state.mood = 'speaking'; state.subtitle = 'อยู่นี่ครับ'; state.page = 'home';
+  } else if (cmd === 'เปิดไฟห้องนั่งเล่น') {
+    state.mood = 'happy';
+    state.switches.forEach(s => { if (s.room === 'ห้องนั่งเล่น') s.on = true; });
+    state.page = 'switches'; state.subtitle = 'เปิดไฟห้องนั่งเล่นทั้งหมดเรียบร้อยครับ';
+  } else if (cmd === 'จะนอนแล้ว') {
+    runRoutine('bedtime'); state.page = 'home';
+  } else if (cmd === 'ตั้งเวลา3นาที') {
+    state.mood = 'speaking'; startTimer('COUNTDOWN 3 MIN', 180); state.page = 'cam';
+    state.subtitle = 'เริ่มจับเวลาถอยหลัง 3 นาทีครับ';
+  } else if (cmd === 'ขอดูกล้องหน้าบ้าน') {
+    state.mood = 'listening'; state.camZoom = 'c1'; state.page = 'cam';
+    state.subtitle = 'ดึงภาพกล้อง CAM-01 หน้าบ้านขึ้นจอแล้วครับ';
+  } else if (cmd === 'eqเบส') {
+    state.mood = 'happy'; applyEqPreset('Bass'); state.page = 'music';
+    state.subtitle = 'ปรับ Pro EQ 15 แบนด์เป็นโหมดเบสหนักเรียบร้อยครับ';
+  }
+  render();
+}
+
+function setMusicSource(src) {
+  state.music.source = src;
+  const tracks = {
+    'SD Card': '01_Night_Drive_FLAC.flac (/sdcard/music/)',
+    'USB OTG': 'Acoustic_Thai_Hits.mp3 (USB Flash Drive)',
+    'วิทยุออนไลน์': 'Cool Fahrenheit 93 — สตรีมสด (Wi-Fi 6)',
+    'YouTube Relay': 'Stark Lab Synthwave — Home Relay (LAN)',
+    'BT มือถือ': 'YouTube Music จากมือถือ (A2DP Sink)'
+  };
+  state.music.track = tracks[src] || src;
+  render();
+}
+function applyEqPreset(name) { state.music.preset = name; state.music.eq = [...eqPresets[name]]; saveCurrentSpeakerProfile(); render(); }
+function onEqChange(idx, val) {
+  state.music.eq[idx] = Number(val); state.music.preset = 'Custom'; saveCurrentSpeakerProfile();
+  const el = document.getElementById('eqVal' + idx); if (el) el.textContent = (val > 0 ? '+' : '') + val;
+  const lbl = document.getElementById('eqPresetLbl'); if (lbl) lbl.textContent = 'PROFILE: CUSTOM (SAVED)';
+}
+function switchOutput(route) {
+  if (route === 'bt' && !state.music.btDevices.some(d => d.connected)) return;
+  saveCurrentSpeakerProfile(); state.music.output = route; loadCurrentSpeakerProfile(); render();
+}
+function toggleBtConnect(mac) {
+  saveCurrentSpeakerProfile();
+  const target = state.music.btDevices.find(d => d.mac === mac); if (!target) return;
+  const was = target.connected; state.music.btDevices.forEach(d => d.connected = false);
+  if (!was) { target.connected = true; state.music.output = 'bt'; } else { state.music.output = 'internal'; }
+  loadCurrentSpeakerProfile(); render();
+}
+function scanBt() { state.music.btScanning = true; render(); setTimeout(() => { state.music.btScanning = false; render(); }, 900); }
+function toggleSwitch(id) { const sw = state.switches.find(s => s.id === id); if (sw) sw.on = !sw.on; render(); }
+
+function hudRingsSvg() {
+  return `
+    <svg class="ring-outer" viewBox="0 0 400 400">
+      <circle cx="200" cy="200" r="192" fill="none" stroke="rgba(0,229,255,0.28)" stroke-width="1.5" stroke-dasharray="40 16 10 16" />
+      <circle cx="200" cy="200" r="182" fill="none" stroke="rgba(255,183,3,0.38)" stroke-width="2" stroke-dasharray="18 85" />
+    </svg>
+    <svg class="ring-inner" viewBox="0 0 400 400">
+      <circle cx="200" cy="200" r="184" fill="none" stroke="rgba(0,229,255,0.45)" stroke-width="2" stroke-dasharray="60 28 8 28" />
+    </svg>
+  `;
+}
+
+function buildRobotStage(isFull) {
+  const hdPath = `../../sdcard/javit/ironman_hd.png`;
+  const lineartPath = `../../sdcard/javit/lineart_transparent.png`;
+  const portalCls = state.mood;
+  let inner = '';
+  if (state.theme === '3d') {
+    inner = `<iframe id="robot3dFrame" class="robot3d-frame" src="./robot3d_embed.html?mood=${state.mood}" allowtransparency="true"></iframe>`;
+  } else if (state.theme === 'hd') {
+    inner = `
+      <div class="hd-wrap">
+        <img class="hd-ironman" src="${hdPath}" alt="JAVIT Iron Man HD" />
+        <div class="arc-glow"></div>
+        <div class="eye-glow l"></div>
+        <div class="eye-glow r"></div>
+        <div class="scan-beam"></div>
+      </div>
+    `;
+  } else {
+    inner = `<img class="lineart-img" src="${lineartPath}" alt="JAVIT Classic LineArt (lineart.565)" />`;
+  }
+
+  return `
+    <div class="holo-core ${isFull ? 'full' : ''}">
+      ${hudRingsSvg()}
+      <div class="gif-portal ${portalCls}">${inner}</div>
+    </div>
+  `;
+}
+
+function render() {
+  updateToolbar();
+  const stage = document.getElementById('stage');
+  cancelAnimationFrame(animId);
+
+  if (state.photoFrame) {
+    stage.innerHTML = `
+      <div class="photo-frame" onclick="state.photoFrame=false; render();">
+        <div style="display:flex; justify-content:space-between; align-items:flex-start;">
+          <div>
+            <div class="hud-label">STANDBY HOLOGRAM DISPLAY // 1024×600</div>
+            <div style="font-size:12.5px; color:var(--dim); margin-top:4px;">แตะหน้าจอตรงไหนก็ได้เพื่อกลับสู่ระบบ J.A.V.I.T.</div>
+          </div>
+          <div style="text-align:right;">
+            <div class="wx-temp" style="font-size:36px;">25.4°C</div>
+            <div class="wx-meta">อ.สิชล • PM2.5: 9 (OPTIMAL)</div>
+          </div>
+        </div>
+        <div>
+          <div class="clock-time" style="font-size:84px;" id="clk">${nowTimeStr()}</div>
+          <div style="font-size:19px; color:var(--cyan); margin-top:8px;">${nowDateStr()}</div>
+        </div>
+      </div>
+    `;
+    return;
+  }
+
+  if (state.page === 'home') {
+    const onCount = state.switches.filter(s => s.on).length;
+    const moodObj = gifMoods.find(m => m.id === state.mood) || gifMoods[0];
+    const moodStrip = gifMoods.map(m => `<button class="mood-chip ${state.mood === m.id ? 'active' : ''}" data-mood="${m.id}" onclick="setMood('${m.id}')">${m.th}</button>`).join('');
+
+    if (state.layout === 'split') {
+      stage.innerHTML = `
+        <div class="split-left">
+          <div class="tele-col left">
+            <div><div>CPU CORE</div><div class="tele-val">320 MHz</div></div>
+            <div><div>PSRAM FREE</div><div class="tele-val">13.4 MB</div></div>
+            <div><div>AUDIO DSP</div><div class="tele-val gold">15-BAND</div></div>
+            <div><div>3D MOTION</div><div class="tele-val" id="teleMoodVal">${state.mood.toUpperCase()}</div></div>
+          </div>
+          <div class="tele-col right">
+            <div><div>NETWORK</div><div class="tele-val">WIFI-6</div></div>
+            <div><div>ETHERNET</div><div class="tele-val">100 Mbps</div></div>
+            <div><div>TUYA LIGHTS</div><div class="tele-val gold">${onCount}/${state.switches.length} ON</div></div>
+            <div><div>SD BACKUP</div><div class="tele-val">.BAK OK</div></div>
+          </div>
+          ${buildRobotStage(false)}
+          <div class="mood-strip">${moodStrip}</div>
+        </div>
+        <div class="split-right">
+          <div class="hud-card clock-row">
+            <div>
+              <div class="hud-label">SYSTEM TIME</div>
+              <div class="clock-time" id="clk">${nowTimeStr()}</div>
+              <div class="clock-date">${nowDateStr()}</div>
+            </div>
+            <div>
+              <div class="wx-temp">25.4°C</div>
+              <div class="wx-meta">อ.สิชล • PM2.5: 9</div>
+              <div class="wx-meta" style="color:var(--green);">AIR QUALITY: OPTIMAL</div>
+            </div>
+          </div>
+          <div class="hud-card subtitle-card">
+            <div>
+              <div class="hud-label" id="hudMoodLabel">J.A.V.I.T. NEURAL FEED // ${moodObj.th}</div>
+              <div class="sub-text">${state.subtitle}</div>
+            </div>
+            <div class="sub-foot">● NAME GATE ACTIVE (กันเสียง TV) • AUTO-MEMORY: OFF</div>
+          </div>
+          <div class="quick-row">
+            <button class="hud-btn" onclick="setLayout('full')">ขยายเต็มจอ HUD</button>
+            <button class="hud-btn gold" onclick="setPage('music')">EQ 15 แบนด์</button>
+            <button class="hud-btn" onclick="setPage('switches')">สวิตช์ไฟ (${onCount})</button>
+          </div>
+        </div>
+      `;
+    } else {
+      stage.innerHTML = `
+        <div class="full-stage">
+          <div class="tele-col left" style="left:28px; width:140px;">
+            <div><div>PROCESSOR</div><div class="tele-val">RISC-V 320MHz</div></div>
+            <div><div>OCTAL PSRAM</div><div class="tele-val">13.4 / 16 MB</div></div>
+            <div><div>ACTIVE GIF</div><div class="tele-val gold">${state.mood}.gif</div></div>
+          </div>
+          <div class="tele-col right" style="right:28px; width:140px;">
+            <div><div>TIME // LOCAL</div><div class="tele-val" id="clk">${nowTimeStr()}</div></div>
+            <div><div>WEATHER</div><div class="tele-val gold">25.4°C • PM9</div></div>
+            <div><div>TUYA POWER</div><div class="tele-val">${onCount}/${state.switches.length} ACTIVE</div></div>
+          </div>
+          ${buildRobotStage(true)}
+          <div class="full-subtitle-bar">
+            <div style="min-width:0;">
+              <div class="hud-label">J.A.V.I.T. FULL HOLOGRAM // ${moodObj.th} (${state.mood}.gif)</div>
+              <div class="sub-text" style="margin:4px 0 0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${state.subtitle}</div>
+            </div>
+            <div style="display:flex; gap:8px; flex-shrink:0;">
+              <button class="hud-btn" onclick="setLayout('split')">แดชบอร์ด 2 ฝั่ง</button>
+              <button class="hud-btn gold" onclick="setPage('switches')">สวิตช์ไฟ</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+    if (state.theme === 'classic') startClassicAnim();
+    return;
+  }
+
+  if (state.page === 'music') {
+    const sources = ['SD Card', 'USB OTG', 'วิทยุออนไลน์', 'YouTube Relay', 'BT มือถือ'];
+    const srcHtml = sources.map(s => `<button class="src-tab ${state.music.source === s ? 'active' : ''}" onclick="setMusicSource('${s}')">${s}</button>`).join('');
+    const presetHtml = Object.keys(eqPresets).map(p => `<button class="src-tab ${state.music.preset === p ? 'active' : ''}" onclick="applyEqPreset('${p}')">${p}</button>`).join('');
+    const eqCols = eqFreqs.map((f, i) => `
+      <div class="eq-col">
+        <div class="eq-val" id="eqVal${i}">${state.music.eq[i] > 0 ? '+' : ''}${state.music.eq[i]}</div>
+        <div class="eq-slider-wrap">
+          <input class="eq-slider" type="range" min="-12" max="12" step="1" value="${state.music.eq[i]}" oninput="onEqChange(${i}, this.value)" />
+        </div>
+        <div class="eq-freq">${f}</div>
+      </div>
+    `).join('');
+    const btRows = state.music.btDevices.map(d => `
+      <div class="bt-item ${d.connected ? 'connected' : ''}">
+        <div>
+          <div style="font-size:13.5px; font-weight:700;">${d.name}</div>
+          <div style="font-size:11px; color:var(--dim);">${d.mac} • ${d.rssi} dBm • Auto Per-Speaker EQ</div>
+        </div>
+        <button class="badge" onclick="toggleBtConnect('${d.mac}')">${d.connected ? 'CONNECTED (ตัด)' : 'CONNECT'}</button>
+      </div>
+    `).join('');
+    const activeBt = state.music.btDevices.find(d => d.connected);
+    const spkName = (state.music.output === 'bt' && activeBt) ? activeBt.name : 'ลำโพงในเครื่อง';
+    const btModalHtml = state.music.btModal ? `
+      <div class="bt-modal-bg" onclick="if(event.target===this){state.music.btModal=false; render();}">
+        <div class="hud-card bt-modal">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+            <div>
+              <div class="hud-label">BLUETOOTH A2DP AUDIO ROUTING</div>
+              <div style="font-size:11.5px; color:var(--dim); margin-top:2px;">สลับลำโพงแล้วโหลดโปรไฟล์ EQ 15 แบนด์อัตโนมัติ</div>
+            </div>
+            <div style="display:flex; gap:6px;">
+              <button class="badge" onclick="scanBt()">${state.music.btScanning ? 'SCANNING...' : 'SCAN'}</button>
+              <button class="ctrl-btn" onclick="state.music.btModal=false; render();">ปิด</button>
+            </div>
+          </div>
+          <div class="quick-row" style="grid-template-columns:1fr 1fr; margin-bottom:12px;">
+            <button class="hud-btn ${state.music.output === 'internal' ? 'on' : ''}" onclick="switchOutput('internal')">ลำโพงในเครื่อง (I2S)</button>
+            <button class="hud-btn ${state.music.output === 'bt' ? 'on' : ''}" onclick="switchOutput('bt')">ลำโพงบลูทูธ (A2DP)</button>
+          </div>
+          ${btRows}
+        </div>
+      </div>
+    ` : '';
+
+    stage.innerHTML = `
+      <div class="music-layout">
+        <div class="hud-card music-top">
+          <div style="display:flex; flex-direction:column; gap:6px; flex:1; min-width:0;">
+            <div class="src-tabs">${srcHtml}</div>
+            <div style="display:flex; align-items:center; gap:10px;">
+              <span style="font-size:14.5px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${state.music.track}</span>
+              <span style="font-size:11.5px; color:var(--green); flex-shrink:0;">${state.music.playing ? '▶ PLAYING' : '⏸ PAUSED'}</span>
+            </div>
+          </div>
+          <div style="display:flex; gap:7px; align-items:center; flex-shrink:0;">
+            <button class="hud-btn" style="padding:7px 12px;" onclick="state.music.playing=!state.music.playing; render();">${state.music.playing ? '⏸ หยุด' : '▶ เล่น'}</button>
+            <button class="hud-btn" style="padding:7px 10px;">⏭</button>
+            <button class="hud-btn gold" style="padding:7px 12px;" onclick="state.music.btModal=true; render();">ลำโพง: ${spkName}</button>
+          </div>
+        </div>
+
+        <div class="hud-card eq-panel">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <div>
+              <span class="hud-label" style="display:inline-flex;">STARK 15-BAND PRO EQUALIZER (25 Hz – 16 kHz)</span>
+              <span style="font-size:11px; color:var(--gold); margin-left:10px;" id="eqPresetLbl">[${spkName}] : ${state.music.preset}</span>
+            </div>
+            <div style="display:flex; gap:4px;">${presetHtml}</div>
+          </div>
+          <div class="spec-wrap"><canvas id="specCanvas" width="960" height="58"></canvas></div>
+          <div class="eq-grid">${eqCols}</div>
+        </div>
+        ${btModalHtml}
+      </div>
+    `;
+    startSpectrumAnim();
+    return;
+  }
+
+  if (state.page === 'switches') {
+    const rooms = ['ทั้งหมด', 'ห้องนั่งเล่น', 'ห้องนอน', 'ห้องทำงาน', 'หน้าบ้าน'];
+    const roomTabs = rooms.map(r => `<button class="src-tab ${state.roomFilter === r ? 'active' : ''}" onclick="state.roomFilter='${r}'; render();">${r}</button>`).join('');
+    const list = state.roomFilter === 'ทั้งหมด' ? state.switches : state.switches.filter(s => s.room === state.roomFilter);
+    const tiles = list.map(s => `
+      <div class="sw-tile ${s.on ? 'on' : ''}" onclick="toggleSwitch('${s.id}')">
+        <div class="sw-icon-row">
+          <div class="sw-bulb">${s.on ? '☀' : '☾'}</div>
+          <span class="sw-state">${s.on ? 'POWER ON' : 'OFFLINE'}</span>
+        </div>
+        <div>
+          <div class="sw-name">${s.name}</div>
+          <div class="sw-meta">${s.room} • ${s.via}</div>
+        </div>
+      </div>
+    `).join('');
+
+    stage.innerHTML = `
+      <div class="sw-page">
+        <div class="sw-top">
+          <div class="src-tabs" style="margin:0;">${roomTabs}</div>
+          <span class="hud-pill gold">TUYA CLOUD // LOCAL LAN // ZIGBEE 3.0</span>
+        </div>
+        <div class="sw-grid">${tiles}</div>
+        <div class="scene-bar">
+          <button class="hud-btn" onclick="runRoutine('wakeup')">☀ WAKE PROTOCOL</button>
+          <button class="hud-btn gold" onclick="runRoutine('movie')">🎬 CINEMA + BASS</button>
+          <button class="hud-btn" onclick="runRoutine('work')">💻 FOCUS + 25m</button>
+          <button class="hud-btn danger" onclick="runRoutine('bedtime')">🌙 SLEEP PROTOCOL</button>
+        </div>
+      </div>
+    `;
+    return;
+  }
+
+  if (state.page === 'cam') {
+    const cams = state.camZoom ? state.cameras.filter(c => c.id === state.camZoom) : state.cameras;
+    const camHtml = cams.map(c => `
+      <div class="cam-box ${state.camZoom ? 'zoom' : ''}" onclick="state.camZoom = state.camZoom ? null : '${c.id}'; render();">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <span class="cam-rec"><span class="cam-dot"></span> REC LIVE // ${c.fps}</span>
+          <span class="hud-pill">${state.camZoom ? 'GRID 4X' : 'TARGET ZOOM'}</span>
+        </div>
+        <div style="text-align:center; color:rgba(0,229,255,0.5); font-size:12px; font-family:Consolas,monospace;">[ DIRECT HARDWARE JPEG FEED • NO PC REQUIRED ]</div>
+        <div style="display:flex; justify-content:space-between; font-size:12.5px; font-weight:800;">
+          <span>${c.name}</span>
+          <span style="color:var(--gold); font-family:Consolas,monospace;">${nowTimeStr()}</span>
+        </div>
+      </div>
+    `).join('');
+
+    stage.innerHTML = `
+      <div class="cam-page">
+        <div class="cam-grid">${camHtml}</div>
+        <div class="hud-card" style="display:flex; flex-direction:column; justify-content:space-between;">
+          <div>
+            <div class="hud-label">CHRONOMETER & ALARM</div>
+            <div class="timer-big" id="timerDisplay">${fmtMMSS(state.timer.sec)}</div>
+            <div style="text-align:center; font-size:12px; color:var(--gold); margin-bottom:12px; font-family:Consolas,monospace;">${state.timer.label}</div>
+            <div class="quick-row" style="margin-bottom:10px;">
+              <button class="hud-btn" onclick="startTimer('3 MIN TIMER', 180)">3 นาที</button>
+              <button class="hud-btn" onclick="startTimer('5 MIN TIMER', 300)">5 นาที</button>
+              <button class="hud-btn gold" onclick="startTimer('POMODORO 25M', 1500)">25 นาที</button>
+            </div>
+            <div class="quick-row" style="grid-template-columns:1fr 1fr; margin-bottom:12px;">
+              <button class="hud-btn" onclick="state.timer.running=!state.timer.running; render();">${state.timer.running ? '⏸ PAUSE' : '▶ RESUME'}</button>
+              <button class="hud-btn danger" onclick="state.timer={label:'STANDBY',sec:0,running:false}; render();">RESET</button>
+            </div>
+            <div class="setting-row">
+              <div><div class="setting-title">นาฬิกาปลุกตอนเช้า</div><div class="setting-desc">จันทร์–ศุกร์ (เชื่อม WAKE PROTOCOL)</div></div>
+              <span class="badge">06:30 น.</span>
+            </div>
+          </div>
+          <button class="hud-btn gold" onclick="state.photoFrame=true; render();">เปิดโหมดพักจอกรอบรูป HD</button>
+        </div>
+      </div>
+    `;
+    return;
+  }
+
+  if (state.page === 'settings') {
+    stage.innerHTML = `
+      <div class="subpage">
+        <div class="hud-card">
+          <div class="hud-label" style="margin-bottom:10px;">HUD DISPLAY & AUDIO</div>
+          <div class="setting-row">
+            <div><div class="setting-title">รูปแบบหน้าจอหลัก</div><div class="setting-desc">แดชบอร์ด HUD 2 ฝั่ง ↔ เต็มจอ HUD</div></div>
+            <button class="badge" onclick="setLayout(state.layout === 'split' ? 'full' : 'split')">${state.layout === 'split' ? '2 ฝั่ง HUD' : 'เต็มจอ'}</button>
+          </div>
+          <div class="setting-row">
+            <div><div class="setting-title">ธีมหน้าหุ่นยนต์</div><div class="setting-desc">GIF หุ่นยนต์จริง 15 อารมณ์ ↔ Classic LineArt</div></div>
+            <button class="badge" onclick="setTheme(state.theme === 'robot' ? 'classic' : 'robot')">${state.theme === 'robot' ? 'GIF ROBOT' : 'CLASSIC'}</button>
+          </div>
+          <div class="setting-row">
+            <div><div class="setting-title">โหมดคำปลุก & ความจำ</div><div class="setting-desc">กันเสียง TV • ปิดการจำอัตโนมัติ</div></div>
+            <span class="badge">PROTECTED</span>
+          </div>
+          <div class="setting-row">
+            <div><div class="setting-title">ความสว่างจอ 7 นิ้ว IPS</div><div class="setting-desc">PWM Backlight Control</div></div>
+            <span class="badge">${state.brightness}%</span>
+          </div>
+        </div>
+
+        <div class="hud-card">
+          <div class="hud-label" style="margin-bottom:10px;">STARK DIAGNOSTICS (ESP32-S31)</div>
+          <div class="setting-row" style="display:block;">
+            <div style="display:flex; justify-content:space-between; font-size:12.5px;"><span>RISC-V 320 MHz (Core 0 / Core 1)</span><span style="color:var(--green);">24% / 31%</span></div>
+            <div class="meter"><div class="meter-fill" style="width:28%;"></div></div>
+          </div>
+          <div class="setting-row" style="display:block;">
+            <div style="display:flex; justify-content:space-between; font-size:12.5px;"><span>16 MB Octal PSRAM (ว่าง 13.4 MB)</span><span style="color:var(--cyan);">16% USED</span></div>
+            <div class="meter"><div class="meter-fill" style="width:16%;"></div></div>
+          </div>
+          <div class="setting-row">
+            <div><div class="setting-title">Wi-Fi 6 + Ethernet 100Mbps</div><div class="setting-desc">Ping 11 ms • Hardware Crypto Active</div></div>
+            <span class="badge">ONLINE</span>
+          </div>
+          <div class="setting-row">
+            <div><div class="setting-title">SD Card & Backup (.bak)</div><div class="setting-desc">${state.bakStatus}</div></div>
+            <button class="badge" onclick="state.bakStatus='VERIFIED NOW: 100% OK'; render();">VERIFY</button>
+          </div>
+        </div>
+      </div>
+    `;
+    return;
+  }
+
+  if (state.page === 'lang') {
+    stage.innerHTML = `
+      <div class="subpage">
+        <div class="hud-card">
+          <div class="hud-label" style="margin-bottom:10px;">LIVE TRANSLATOR // GEMINI AUDIO</div>
+          <div class="setting-row">
+            <div><div class="setting-title">ภาษาของคุณ ⇄ ภาษาอีกฝ่าย</div><div class="setting-desc">พูดจบแล้วออกเสียงแปลทันทีผ่านลำโพง</div></div>
+            <span class="badge">ไทย ⇄ อังกฤษ</span>
+          </div>
+          <div class="hud-card" style="margin:10px 0; min-height:140px; background:rgba(2,8,18,0.9);">
+            <div class="hud-label">REAL-TIME TRANSCRIPT</div>
+            <div style="margin-top:8px; color:var(--dim);">พูดว่า "เปิดโหมดแปลภาษา" หรือแตะปุ่มเริ่มแปลด้านล่าง</div>
+          </div>
+          <button class="hud-btn on" style="width:100%;">▶ เริ่มแปลภาษาสด</button>
+        </div>
+        <div class="hud-card">
+          <div class="hud-label" style="margin-bottom:10px;">LANGUAGE TUTOR & MEETING RECORDER</div>
+          <div class="setting-row">
+            <div><div class="setting-title">โหมดครูสอนภาษา</div><div class="setting-desc">ฝึกออกเสียง ทบทวนคำศัพท์ และให้คะแนน</div></div>
+            <span class="badge">ภาษาอังกฤษ</span>
+          </div>
+          <div class="setting-row">
+            <div><div class="setting-title">จดบันทึกประชุมลง SD Card</div><div class="setting-desc">เก็บไฟล์ถาวรที่ /sdcard/agent/meetings/</div></div>
+            <span class="badge">READY</span>
+          </div>
+          <div class="quick-row" style="margin-top:12px;">
+            <button class="hud-btn">เริ่มบทเรียน</button>
+            <button class="hud-btn danger">● เริ่มจดประชุม</button>
+            <button class="hud-btn gold">รายการประชุม</button>
+          </div>
+        </div>
+      </div>
+    `;
+    return;
+  }
+
+  if (state.page === 'memory') {
+    const rows = state.memories.map(m => `
+      <div class="mem-item">
+        <div>
+          <div style="font-size:11.5px; color:var(--gold); font-weight:800;">ID #${m.id} // หมวด: ${m.category}</div>
+          <div style="font-size:14px; margin-top:2px;">${m.text}</div>
+        </div>
+        <button class="ctrl-btn" onclick="delMem(${m.id})">ลบ</button>
+      </div>
+    `).join('');
+    stage.innerHTML = `
+      <div class="subpage" style="grid-template-columns: 1.4fr 1fr;">
+        <div class="hud-card">
+          <div class="hud-label" style="margin-bottom:10px;">LONG-TERM MEMORY (/sdcard/agent/ltm.jsonl)</div>
+          ${rows || '<div style="color:var(--dim);">ยังไม่มีความจำที่บันทึกไว้</div>'}
+        </div>
+        <div class="hud-card">
+          <div class="hud-label" style="margin-bottom:10px;">DATA INTEGRITY PROTOCOL</div>
+          <div class="setting-row"><div><div class="setting-title">ไฟล์สำรองอัตโนมัติ (.bak)</div><div class="setting-desc">กู้คืนไฟล์เสียอัตโนมัติเมื่อเปิดเครื่อง</div></div><span class="badge">ACTIVE</span></div>
+          <div class="setting-row"><div><div class="setting-title">ตรวจข้อมูลขัดแย้ง</div><div class="setting-desc">ถามยืนยันก่อนเขียนทับข้อมูลเดิม</div></div><span class="badge">ENABLED</span></div>
+          <div class="setting-row"><div><div class="setting-title">จำเสียงรอบข้างอัตโนมัติ</div><div class="setting-desc">ต้องสั่ง "จาวิทจำไว้นะ..." เท่านั้น</div></div><span class="badge">OFF</span></div>
+        </div>
+      </div>
+    `;
+  }
+}
+
+function delMem(id) { state.memories = state.memories.filter(m => m.id !== id); render(); }
+
+let animId = 0;
+function startClassicAnim() {
+  cancelAnimationFrame(animId);
+  const canvas = document.getElementById('classicCanvas');
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  let t = 0;
+  function draw() {
+    if (!document.getElementById('classicCanvas')) return;
+    t += 0.05;
+    const w = canvas.width, h = canvas.height, cx = w / 2, cy = h / 2;
+    ctx.clearRect(0, 0, w, h);
+    const pulse = 0.5 + 0.5 * Math.sin(t * 2.5);
+    const accent = state.mood === 'listening' ? '#00ffa3' : state.mood === 'thinking' ? '#ffb703' : '#00e5ff';
+
+    ctx.save();
+    ctx.strokeStyle = accent; ctx.lineWidth = 2.5; ctx.shadowColor = accent; ctx.shadowBlur = 12;
+    ctx.beginPath();
+    ctx.moveTo(cx - 82, cy - 110); ctx.lineTo(cx + 82, cy - 110);
+    ctx.lineTo(cx + 105, cy + 10); ctx.lineTo(cx + 58, cy + 105);
+    ctx.lineTo(cx - 58, cy + 105); ctx.lineTo(cx - 105, cy + 10);
+    ctx.closePath(); ctx.stroke();
+
+    ctx.fillStyle = accent;
+    ctx.beginPath();
+    ctx.moveTo(cx - 70, cy - 42); ctx.lineTo(cx - 18, cy - 28); ctx.lineTo(cx - 26, cy - 14); ctx.lineTo(cx - 68, cy - 24); ctx.closePath();
+    ctx.moveTo(cx + 70, cy - 42); ctx.lineTo(cx + 18, cy - 28); ctx.lineTo(cx + 26, cy - 14); ctx.lineTo(cx + 68, cy - 24); ctx.closePath();
+    ctx.fill();
+
+    ctx.beginPath(); ctx.arc(cx, cy + 58, 22 + pulse * 4, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(cx, cy + 58, 10, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+    animId = requestAnimationFrame(draw);
+  }
+  draw();
+}
+
+function startSpectrumAnim() {
+  cancelAnimationFrame(animId);
+  const canvas = document.getElementById('specCanvas');
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  let t = 0;
+  function draw() {
+    if (!document.getElementById('specCanvas')) return;
+    t += 0.09;
+    const w = canvas.width, h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+    const cols = 15, colW = w / cols;
+    for (let i = 0; i < cols; i++) {
+      const gainFactor = (state.music.eq[i] + 12) / 24;
+      const wave = state.music.playing
+        ? (0.25 + 0.58 * Math.abs(Math.sin(t + i * 0.65)) * (0.45 + 0.75 * gainFactor))
+        : 0.07;
+      const barH = Math.max(4, Math.min(h - 6, wave * (h - 6)));
+      const x = i * colW + 8, bw = colW - 16;
+      const grad = ctx.createLinearGradient(0, h, 0, h - barH);
+      grad.addColorStop(0, '#00e5ff');
+      grad.addColorStop(0.65, '#00ffa3');
+      grad.addColorStop(1, '#ffb703');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.roundRect(x, h - barH - 3, bw, barH, 3);
+      ctx.fill();
+    }
+    animId = requestAnimationFrame(draw);
+  }
+  draw();
+}
+
+setInterval(() => {
+  const clk = document.getElementById('clk');
+  if (clk) clk.textContent = nowTimeStr();
+  if (state.timer.running && state.timer.sec > 0) {
+    state.timer.sec--;
+    if (state.timer.sec === 0) { state.timer.running = false; state.timer.label = 'TIME EXPIRED'; }
+    const td = document.getElementById('timerDisplay');
+    if (td) td.textContent = fmtMMSS(state.timer.sec);
+    updateToolbar();
+  }
+}, 1000);
+
+render();
+</script>
+</body>
+</html>

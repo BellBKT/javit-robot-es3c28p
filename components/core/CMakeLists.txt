@@ -1,0 +1,18 @@
+idf_component_register(
+    SRCS
+        "src/settings.cpp"
+        "src/memory_store.cpp"
+        "src/agent_tools.cpp"
+        "src/audio_eq.cpp"
+        "src/tuya_switch.cpp"
+        "src/smart_routines.cpp"
+        "src/cctv_viewer.cpp"
+        "src/gemini_live_client.cpp"
+    INCLUDE_DIRS
+        "include"
+    REQUIRES
+        board
+        nvs_flash
+        json
+        esp_http_client
+)

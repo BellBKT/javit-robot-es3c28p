@@ -1,0 +1,15 @@
+# MTL file - created by a modified js OBJExporter
+
+newmtl Iron_Man_Iron_Man
+Tr 0.0000
+illum 1
+Pm 0.3032390193951067
+Pr 0.16037839353415173
+Pds 1
+Pl 1
+Ka 1 1 1
+Kd 0.9999999999999999 0.9999999999999999 0.9999999999999999
+Ke 0 0 0
+map_Kd Iron_Man_Iron_Man.png
+map_Ke Iron_Man_Iron_Man.png
+norm normalMap1.png

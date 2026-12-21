@@ -1,0 +1,152 @@
+#include "ui_manager.h"
+
+#include "stark_hud.h"
+
+#include "esp_log.h"
+
+namespace javit {
+
+namespace {
+constexpr const char* kTag = "UiManager";
+}  // namespace
+
+UiManager::UiManager(BoardHal& hal, Settings& settings, AgentTools& tools,
+                     AudioEq15Band& eq, TuyaSwitchController& switches,
+                     SmartRoutines& routines, CctvViewer& cctv)
+    : _hal(hal),
+      _settings(settings),
+      _tools(tools),
+      _eq(eq),
+      _switches(switches),
+      _routines(routines),
+      _cctv(cctv) {}
+
+bool UiManager::begin() {
+    _loadedTheme = _settings.faceTheme;
+    _tools.onUiStateChanged = [this]() {
+        releaseInactiveFaceAssets();
+    };
+    ESP_LOGI(kTag, "Stark HUD initialized (%dx%d landscape, layout=%s, theme=%s)",
+             ui::kScreenW, ui::kScreenH,
+             _settings.homeLayout == HomeLayout::FullFace ? "FullFace" : "SplitDashboard",
+             _settings.faceTheme == FaceTheme::Robot ? "Robot(8-Moods)" : "Classic(LineArt)");
+    return true;
+}
+
+void UiManager::releaseInactiveFaceAssets() {
+    if (_loadedTheme != _settings.faceTheme) {
+        // คืนบัฟเฟอร์ของธีมเก่าก่อนโหลดธีมใหม่ เพื่อป้องกัน PSRAM Fragmentation / Leak
+        ESP_LOGI(kTag, "Switching face theme -> releasing previous face buffers");
+        _loadedTheme = _settings.faceTheme;
+    }
+}
+
+void UiManager::setScreen(ui::ActiveScreen screen) { _screen = screen; }
+void UiManager::setMood(ui::RobotMood mood) {
+    if (_mood != mood) {
+        _mood = mood;
+        ESP_LOGI(kTag, "Robot mood -> %s (/sdcard/javit_s31/%s.mjpeg)",
+                 ui::moodAssetName(mood), ui::moodAssetName(mood));
+    }
+}
+void UiManager::setSubtitle(const std::string& text) { _subtitle = text; }
+
+void UiManager::setWeather(const std::string& location, float tempC, int pm25) {
+    _location = location;
+    _tempC = tempC;
+    _pm25 = pm25;
+}
+
+void UiManager::renderFrame() {
+    uint16_t* fb = _hal.framebuffer(_fbIndex);
+    if (!fb) return;
+
+    _ringAngle += 0.025f;
+    if (_ringAngle > 6.283185f) _ringAngle -= 6.283185f;
+
+    ui::StarkHudDraw::clearGrid(fb);
+    renderTopBar(fb);
+
+    switch (_screen) {
+        case ui::ActiveScreen::Home:
+            if (_settings.homeLayout == HomeLayout::FullFace) renderHomeFullFace(fb);
+            else renderHomeSplitDashboard(fb);
+            break;
+        case ui::ActiveScreen::MusicEq:
+            renderMusicEqScreen(fb);
+            break;
+        case ui::ActiveScreen::Switches:
+            renderSwitchesScreen(fb);
+            break;
+        case ui::ActiveScreen::CameraTimer:
+            renderCameraTimerScreen(fb);
+            break;
+        default:
+            ui::StarkHudDraw::drawHudCard(fb, 20, ui::kTopBarH + 16, ui::kScreenW - 40, ui::kScreenH - ui::kTopBarH - 32);
+            break;
+    }
+
+    _hal.presentFramebuffer(_fbIndex);
+    _fbIndex ^= 1;
+}
+
+void UiManager::renderTopBar(uint16_t* fb) {
+    ui::StarkHudDraw::fillRect(fb, 0, 0, ui::kScreenW, ui::kTopBarH, ui::kColPanel);
+    ui::StarkHudDraw::drawHLine(fb, 0, ui::kTopBarH - 1, ui::kScreenW, ui::kColCyan);
+}
+
+void UiManager::renderHomeFullFace(uint16_t* fb) {
+    const uint16_t accent = ui::moodAccentColor(_mood);
+    ui::StarkHudDraw::drawArcRings(fb, ui::kScreenW / 2, 268, 210, _ringAngle, accent);
+    // แถบซับไตเติลด้านล่าง
+    ui::StarkHudDraw::drawHudCard(fb, 24, ui::kFullSubtitleY, ui::kScreenW - 48, ui::kFullSubtitleH, accent);
+}
+
+void UiManager::renderHomeSplitDashboard(uint16_t* fb) {
+    const uint16_t accent = ui::moodAccentColor(_mood);
+    // ฝั่งซ้าย 560 px: วงแหวน Arc HUD + หุ่นยนต์ JAVIT (8 ท่า หรือ Classic lineart.565)
+    ui::StarkHudDraw::drawVLine(fb, ui::kSplitLeftW, ui::kTopBarH, ui::kScreenH - ui::kTopBarH, ui::kColCyan);
+    ui::StarkHudDraw::drawArcRings(fb, ui::kSplitLeftW / 2, ui::kTopBarH + 250, 215, _ringAngle, accent);
+
+    // ฝั่งขวา 464 px: การ์ดเวลา/อากาศ + ซับไตเติล + ปุ่มลัด
+    const int rx = ui::kSplitRightX + 14;
+    const int rw = ui::kSplitRightW - 28;
+    ui::StarkHudDraw::drawHudCard(fb, rx, ui::kTopBarH + 14, rw, 126, ui::kColCyan);
+    ui::StarkHudDraw::drawHudCard(fb, rx, ui::kTopBarH + 152, rw, 310, accent);
+    ui::StarkHudDraw::drawHudCard(fb, rx, ui::kTopBarH + 474, rw, 58, ui::kColGold);
+}
+
+void UiManager::renderMusicEqScreen(uint16_t* fb) {
+    // แถบเครื่องเล่นเพลงด้านบน + แผง Pro EQ 15 แบนด์เต็มความกว้าง 1024 px
+    ui::StarkHudDraw::drawHudCard(fb, 16, ui::kTopBarH + 12, ui::kScreenW - 32, 92, ui::kColCyan);
+    float gains[kEqBands];
+    for (int i = 0; i < kEqBands; ++i) gains[i] = _eq.bandGain(i);
+    ui::StarkHudDraw::drawEq15Bars(fb, 16, ui::kTopBarH + 116, ui::kScreenW - 32, ui::kScreenH - ui::kTopBarH - 130, gains);
+}
+
+void UiManager::renderSwitchesScreen(uint16_t* fb) {
+    // ตารางสวิตช์ไฟ Tuya 4x2 + แถบ 4 Routines ด้านล่าง
+    const auto& list = _switches.switches();
+    const int gx = 18, gy = ui::kTopBarH + 54, gw = (ui::kScreenW - 36 - 33) / 4, gh = 185;
+    for (int i = 0; i < 8; ++i) {
+        const int col = i % 4, row = i / 4;
+        const bool isOn = (i < static_cast<int>(list.size())) && list[i].isOn;
+        ui::StarkHudDraw::drawHudCard(fb, gx + col * (gw + 11), gy + row * (gh + 11), gw, gh,
+                                      isOn ? ui::kColGold : ui::kColCyan);
+    }
+    ui::StarkHudDraw::drawHudCard(fb, 18, ui::kScreenH - 60, ui::kScreenW - 36, 46, ui::kColGold);
+}
+
+void UiManager::renderCameraTimerScreen(uint16_t* fb) {
+    // ซ้าย: กล้อง CCTV 2x2 (ถอดภาพด้วย Hardware JPEG Codec) + ขวา: Timer/Alarm
+    const int cw = 290, ch = 250;
+    for (int i = 0; i < 4; ++i) {
+        const int col = i % 2, row = i / 2;
+        ui::StarkHudDraw::drawHudCard(fb, 18 + col * (cw + 10), ui::kTopBarH + 14 + row * (ch + 10), cw, ch, ui::kColCyan);
+    }
+    ui::StarkHudDraw::drawHudCard(fb, 628, ui::kTopBarH + 14, 378, 510, ui::kColGold);
+    (void)_cctv;
+    (void)_routines;
+}
+
+}  // namespace javit

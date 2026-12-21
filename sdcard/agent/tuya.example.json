@@ -1,0 +1,14 @@
+{
+  "note": "คัดลอกไฟล์นี้เป็น /sdcard/agent/tuya.json บนการ์ด SD แล้วกรอกข้อมูลจริง (ห้ามอัปโหลดไฟล์ที่มี Secret ขึ้น GitHub)",
+  "cloud": {
+    "region": "sg",
+    "access_id": "YOUR_TUYA_ACCESS_ID",
+    "access_secret": "YOUR_TUYA_ACCESS_SECRET"
+  },
+  "devices": [
+    { "id": "bf_example_01", "name": "ไฟเพดานหลัก", "room": "ห้องนั่งเล่น", "dp": "switch_1", "via": "cloud" },
+    { "id": "bf_example_02", "name": "ไฟหลืบทีวี", "room": "ห้องนั่งเล่น", "dp": "switch_1", "via": "lan" },
+    { "id": "bf_example_03", "name": "โคมไฟหัวเตียง", "room": "ห้องนอน", "dp": "switch_1", "via": "zigbee" },
+    { "id": "bf_example_04", "name": "ไฟโต๊ะทำงาน", "room": "ห้องทำงาน", "dp": "switch_1", "via": "zigbee" }
+  ]
+}

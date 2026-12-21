@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>JAVIT 3D Motion Studio — IronMan_rigged + Mixamo 9 ท่าจริง</title>
+<style>
+  :root {
+    --bg: #02060e;
+    --panel: rgba(5, 16, 30, 0.92);
+    --cyan: #00e5ff;
+    --gold: #ffb703;
+    --green: #00ffa3;
+    --red: #ff3b5c;
+    --text: #e6fbff;
+    --dim: #79a7be;
+  }
+  * { box-sizing: border-box; user-select: none; }
+  body {
+    margin: 0; height: 100vh; overflow: hidden;
+    background: radial-gradient(circle at 40% 45%, #0b1f38 0%, #02060e 70%);
+    color: var(--text);
+    font-family: "Segoe UI", "Leelawadee UI", "Tahoma", sans-serif;
+    display: flex; flex-direction: column;
+  }
+  .topbar {
+    height: 54px; padding: 0 18px;
+    background: rgba(3, 14, 28, 0.96);
+    border-bottom: 1px solid rgba(0, 229, 255, 0.4);
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  }
+  .title { font-size: 15px; font-weight: 900; color: var(--cyan); letter-spacing: 0.8px; }
+  .sub { font-size: 11px; color: var(--dim); }
+  .main { flex: 1; display: grid; grid-template-columns: 1fr 340px; overflow: hidden; }
+  .viewport {
+    position: relative; width: 100%; height: 100%;
+    background-image:
+      linear-gradient(rgba(0, 229, 255, 0.04) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0, 229, 255, 0.04) 1px, transparent 1px);
+    background-size: 36px 36px;
+  }
+  #canvas3d { width: 100%; height: 100%; display: block; }
+  .status-box {
+    position: absolute; left: 16px; bottom: 16px;
+    background: rgba(2, 10, 20, 0.88); border: 1px solid rgba(0, 229, 255, 0.4);
+    padding: 8px 13px; border-radius: 8px; font-size: 12px; color: var(--cyan);
+  }
+  .sidebar {
+    background: var(--panel); border-left: 1px solid rgba(0, 229, 255, 0.3);
+    padding: 14px; display: flex; flex-direction: column; gap: 13px; overflow-y: auto;
+  }
+  .sec-title { font-size: 11.5px; font-weight: 800; color: var(--gold); letter-spacing: 0.8px; text-transform: uppercase; margin-bottom: 6px; }
+  .btn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+  .btn {
+    background: rgba(0, 229, 255, 0.08); color: var(--text);
+    border: 1px solid rgba(0, 229, 255, 0.35); border-radius: 6px;
+    padding: 9px 10px; font-size: 12.5px; font-weight: 700; cursor: pointer; transition: 0.15s;
+  }
+  .btn:hover { border-color: var(--cyan); background: rgba(0, 229, 255, 0.2); }
+  .btn.active { background: var(--cyan); color: #02101a; border-color: var(--cyan); box-shadow: 0 0 14px rgba(0,229,255,0.45); }
+  .btn.gold { border-color: var(--gold); color: var(--gold); background: rgba(255, 183, 3, 0.12); }
+  .btn.gold:hover { background: rgba(255, 183, 3, 0.26); }
+  a.nav-link {
+    text-decoration: none; color: var(--gold); border: 1px solid var(--gold);
+    padding: 5px 11px; border-radius: 6px; font-size: 12px; font-weight: 700;
+  }
+  .info-card {
+    font-size: 12px; color: var(--dim); line-height: 1.5;
+    background: rgba(0, 229, 255, 0.05); border: 1px solid rgba(0, 229, 255, 0.22);
+    border-radius: 8px; padding: 10px 12px;
+  }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.164.1/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.164.1/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+
+<div class="topbar">
+  <div>
+    <div class="title">JAVIT 3D MOTION STUDIO // IronMan_rigged + Mixamo Motion Capture 9 ท่าจริง</div>
+    <div class="sub">ลากเมาส์ซ้ายหมุน 360° • เลื่อนลูกกลิ้งซูม • สลับแอนิเมชันแบบ Cross-fade นุ่มนวล • บันทึก PNG โปร่งใสได้ทุกจังหวะ</div>
+  </div>
+  <div style="display:flex; gap:8px; align-items:center;">
+    <a class="nav-link" href="./index.html">กลับหน้า Stark HUD 1024×600</a>
+  </div>
+</div>
+
+<div class="main">
+  <div class="viewport">
+    <canvas id="canvas3d"></canvas>
+    <div class="status-box" id="statusBox">กำลังโหลด IronMan_rigged.fbx ...</div>
+  </div>
+
+  <div class="sidebar">
+    <div>
+      <div class="sec-title">1. แอนิเมชัน Motion Capture แท้ (8 ท่า)</div>
+      <div class="btn-grid">
+        <button class="btn active" id="a_Idle" onclick="window.playAnim('Idle')">พัก (Idle)</button>
+        <button class="btn" id="a_Listening_To_Music" onclick="window.playAnim('Listening_To_Music')">ฟังเพลง / ฟัง</button>
+        <button class="btn" id="a_Thinking" onclick="window.playAnim('Thinking')">กำลังคิด</button>
+        <button class="btn" id="a_Talking" onclick="window.playAnim('Talking')">กำลังพูด</button>
+        <button class="btn" id="a_Waving" onclick="window.playAnim('Waving')">โบกมือทักทาย</button>
+        <button class="btn" id="a_Angry_Gesture" onclick="window.playAnim('Angry_Gesture')">โกรธ</button>
+        <button class="btn" id="a_Fishing_Idle" onclick="window.playAnim('Fishing_Idle')">พักสบายๆ</button>
+        <button class="btn" id="a_Pistol_Idle" onclick="window.playAnim('Pistol_Idle')">ท่าต่อสู้ / เตรียมยิง</button>
+      </div>
+    </div>
+
+    <div>
+      <div class="sec-title">2. ควบคุมการเล่น</div>
+      <div class="btn-grid">
+        <button class="btn" id="btnPause" onclick="window.togglePause()">⏸ หยุดเฟรม</button>
+        <button class="btn" onclick="window.resetCamera()">รีเซ็ตมุมกล้อง</button>
+      </div>
+    </div>
+
+    <div>
+      <div class="sec-title">3. บันทึกภาพไปใช้กับ JAVIT</div>
+      <button class="btn gold" style="width:100%;" onclick="window.exportTransparentPng()">บันทึกภาพ PNG โปร่งใส 100% (เฟรมนี้)</button>
+    </div>
+
+    <div class="info-card">
+      <b style="color:var(--cyan);">เคล็ดลับ:</b> ถ้าท่าทางในหน้านี้สวยถูกใจแล้ว แจ้งผมได้เลยครับ ผมสามารถนำ <b>โมเดล 3D Motion Capture ชุดนี้</b> ไปฝังลงกลางวงแหวน <b>Stark HUD 1024×600</b> ในหน้า <code>index.html</code> ได้เลย เพื่อให้หุ่นยนต์ขยับจริงทุกอารมณ์!
+    </div>
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
+
+const canvas = document.getElementById('canvas3d');
+const statusBox = document.getElementById('statusBox');
+
+const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.25;
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 100);
+camera.position.set(0, 1.05, 3.25);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 0.95, 0);
+controls.enableDamping = true;
+controls.update();
+
+scene.add(new THREE.AmbientLight(0x88ccff, 0.85));
+const keyLight = new THREE.DirectionalLight(0xffffff, 2.3);
+keyLight.position.set(2.5, 4.0, 3.5);
+scene.add(keyLight);
+const rimCyan = new THREE.DirectionalLight(0x00e5ff, 1.8);
+rimCyan.position.set(-3.0, 2.5, -2.5);
+scene.add(rimCyan);
+const rimGold = new THREE.DirectionalLight(0xffb703, 1.1);
+rimGold.position.set(3.0, 1.0, -2.0);
+scene.add(rimGold);
+
+function resize() {
+  const rect = canvas.parentElement.getBoundingClientRect();
+  renderer.setSize(rect.width, rect.height, false);
+  camera.aspect = rect.width / rect.height;
+  camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resize);
+resize();
+
+const texLoader = new THREE.TextureLoader();
+const diffuseTex = texLoader.load('./assets/Iron_Man_Iron_Man.png');
+diffuseTex.colorSpace = THREE.SRGBColorSpace;
+const normalTex = texLoader.load('./assets/normalMap1.png');
+
+const loader = new FBXLoader();
+let mixer = null;
+let activeAction = null;
+let currentName = 'Idle';
+let paused = false;
+const actionCache = {};
+
+function applyPbr(obj) {
+  obj.traverse((child) => {
+    if (child.isMesh) {
+      const mats = Array.isArray(child.material) ? child.material : [child.material];
+      mats.forEach((m, idx) => {
+        if (!m || !m.map) {
+          const pbr = new THREE.MeshStandardMaterial({
+            map: diffuseTex,
+            normalMap: normalTex,
+            metalness: 0.72,
+            roughness: 0.28,
+          });
+          if (Array.isArray(child.material)) child.material[idx] = pbr;
+          else child.material = pbr;
+        } else {
+          m.metalness = 0.65;
+          m.roughness = 0.3;
+        }
+      });
+    }
+  });
+}
+
+function switchAction(name, action) {
+  if (activeAction === action) return;
+  action.reset();
+  action.setLoop(THREE.LoopRepeat, Infinity);
+  action.enabled = true;
+  action.play();
+  if (activeAction) {
+    activeAction.crossFadeTo(action, 0.35, false);
+  }
+  activeAction = action;
+  currentName = name;
+  document.querySelectorAll('.btn-grid .btn').forEach(b => b.classList.remove('active'));
+  const btn = document.getElementById('a_' + name);
+  if (btn) btn.classList.add('active');
+  statusBox.textContent = `กำลังเล่นแอนิเมชันจริง: ${name}.fbx`;
+}
+
+window.playAnim = (name) => {
+  if (!mixer) return;
+  if (actionCache[name]) {
+    switchAction(name, actionCache[name]);
+    return;
+  }
+  statusBox.textContent = `กำลังโหลดแอนิเมชัน ${name}.fbx ...`;
+  loader.load(
+    `./assets/anims/${name}.fbx`,
+    (animObj) => {
+      if (animObj.animations && animObj.animations.length > 0) {
+        const clip = animObj.animations[0];
+        // ลบ position track ของ Hips ออกบางส่วนหรือคงไว้ตาม Mixamo เพื่อไม่ให้ตัวเดินหนีจากกึ่งกลาง
+        const action = mixer.clipAction(clip);
+        actionCache[name] = action;
+        switchAction(name, action);
+      } else {
+        statusBox.textContent = `ไม่พบ AnimationClip ใน ${name}.fbx`;
+      }
+    },
+    undefined,
+    (err) => {
+      statusBox.textContent = `โหลด ${name}.fbx ไม่สำเร็จ`;
+      console.error(err);
+    }
+  );
+};
+
+window.togglePause = () => {
+  paused = !paused;
+  document.getElementById('btnPause').textContent = paused ? '▶ เล่นต่อ' : '⏸ หยุดเฟรม';
+};
+
+window.resetCamera = () => {
+  camera.position.set(0, 1.05, 3.25);
+  controls.target.set(0, 0.95, 0);
+  controls.update();
+};
+
+window.exportTransparentPng = () => {
+  renderer.render(scene, camera);
+  const url = renderer.domElement.toDataURL('image/png');
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `ironman_${currentName}.png`;
+  a.click();
+};
+
+loader.load(
+  './assets/anims/IronMan_rigged.fbx',
+  (obj) => {
+    const box = new THREE.Box3().setFromObject(obj);
+    const size = new THREE.Vector3();
+    box.getSize(size);
+    const scale = size.y > 0 ? 1.9 / size.y : 0.01;
+    obj.scale.setScalar(scale);
+
+    const box2 = new THREE.Box3().setFromObject(obj);
+    const center = new THREE.Vector3();
+    box2.getCenter(center);
+    obj.position.x -= center.x;
+    obj.position.z -= center.z;
+    obj.position.y -= box2.min.y;
+
+    applyPbr(obj);
+    scene.add(obj);
+    mixer = new THREE.AnimationMixer(obj);
+    statusBox.textContent = 'โหลด IronMan_rigged.fbx สำเร็จ! กำลังเริ่มท่า Idle.fbx ...';
+    window.playAnim('Idle');
+  },
+  (xhr) => {
+    if (xhr.total) statusBox.textContent = `กำลังโหลด IronMan_rigged.fbx (${Math.round(xhr.loaded / xhr.total * 100)}%)...`;
+  },
+  (err) => {
+    statusBox.style.color = '#ff5c7a';
+    statusBox.textContent = 'โหลด IronMan_rigged.fbx ไม่สำเร็จ';
+    console.error(err);
+  }
+);
+
+const clock = new THREE.Clock();
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = clock.getDelta();
+  if (mixer && !paused) mixer.update(dt);
+  controls.update();
+  renderer.render(scene, camera);
+}
+animate();
+</script>
+</body>
+</html>

@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8" />
+<style>
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; }
+  canvas { width: 100%; height: 100%; display: block; }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.164.1/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.164.1/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script type="module">
+import * as THREE from 'three';
+import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
+
+const moodToAnim = {
+  idle:      'Idle',
+  listening: 'Listening_To_Music',
+  thinking:  'Thinking',
+  speaking:  'Talking',
+  wave:      'Waving',
+  happy:     'Waving',
+  angry:     'Angry_Gesture',
+  sleepy:    'Fishing_Idle',
+  combat:    'Pistol_Idle',
+};
+
+const moodLightColor = {
+  idle:      0x00e5ff,
+  listening: 0x00ffa3,
+  thinking:  0xffb703,
+  speaking:  0x00e5ff,
+  wave:      0x00e5ff,
+  happy:     0xffb703,
+  angry:     0xff3b5c,
+  sleepy:    0x4488cc,
+  combat:    0xff3b5c,
+};
+
+const canvas = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.28;
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 100);
+camera.position.set(0, 1.02, 3.35);
+camera.lookAt(0, 0.96, 0);
+
+scene.add(new THREE.AmbientLight(0x88ccff, 0.9));
+const keyLight = new THREE.DirectionalLight(0xffffff, 2.35);
+keyLight.position.set(2.2, 4.0, 3.6);
+scene.add(keyLight);
+const rimLight = new THREE.DirectionalLight(0x00e5ff, 2.0);
+rimLight.position.set(-3.0, 2.4, -2.2);
+scene.add(rimLight);
+const goldLight = new THREE.DirectionalLight(0xffb703, 1.15);
+goldLight.position.set(3.0, 1.0, -2.0);
+scene.add(goldLight);
+
+function resize() {
+  const w = window.innerWidth || 440, h = window.innerHeight || 490;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resize);
+resize();
+
+const texLoader = new THREE.TextureLoader();
+const diffuseTex = texLoader.load('./assets/Iron_Man_Iron_Man.png');
+diffuseTex.colorSpace = THREE.SRGBColorSpace;
+const normalTex = texLoader.load('./assets/normalMap1.png');
+
+const loader = new FBXLoader();
+let mixer = null;
+let activeAction = null;
+const actionCache = {};
+let pendingMood = new URLSearchParams(location.search).get('mood') || 'idle';
+
+function playMood(mood) {
+  const animName = moodToAnim[mood] || 'Idle';
+  rimLight.color.setHex(moodLightColor[mood] || 0x00e5ff);
+  if (!mixer) { pendingMood = mood; return; }
+
+  const activate = (action) => {
+    if (activeAction === action) return;
+    action.reset();
+    action.setLoop(THREE.LoopRepeat, Infinity);
+    action.enabled = true;
+    action.play();
+    if (activeAction) activeAction.crossFadeTo(action, 0.35, false);
+    activeAction = action;
+  };
+
+  if (actionCache[animName]) {
+    activate(actionCache[animName]);
+    return;
+  }
+  loader.load(`./assets/anims/${animName}.fbx`, (animObj) => {
+    if (animObj.animations && animObj.animations.length > 0) {
+      const action = mixer.clipAction(animObj.animations[0]);
+      actionCache[animName] = action;
+      activate(action);
+    }
+  });
+}
+
+window.addEventListener('message', (ev) => {
+  if (ev.data && ev.data.type === 'setMood') playMood(ev.data.mood);
+});
+
+loader.load('./assets/anims/IronMan_rigged.fbx', (obj) => {
+  const box = new THREE.Box3().setFromObject(obj);
+  const size = new THREE.Vector3();
+  box.getSize(size);
+  obj.scale.setScalar(size.y > 0 ? 1.92 / size.y : 0.01);
+
+  const box2 = new THREE.Box3().setFromObject(obj);
+  const center = new THREE.Vector3();
+  box2.getCenter(center);
+  obj.position.x -= center.x;
+  obj.position.z -= center.z;
+  obj.position.y -= box2.min.y;
+
+  obj.traverse((child) => {
+    if (child.isMesh) {
+      const mats = Array.isArray(child.material) ? child.material : [child.material];
+      mats.forEach((m, idx) => {
+        if (!m || !m.map) {
+          const pbr = new THREE.MeshStandardMaterial({
+            map: diffuseTex, normalMap: normalTex, metalness: 0.72, roughness: 0.28,
+          });
+          if (Array.isArray(child.material)) child.material[idx] = pbr;
+          else child.material = pbr;
+        } else {
+          m.metalness = 0.65; m.roughness = 0.3;
+        }
+      });
+    }
+  });
+
+  scene.add(obj);
+  mixer = new THREE.AnimationMixer(obj);
+  playMood(pendingMood);
+});
+
+const clock = new THREE.Clock();
+function animate() {
+  requestAnimationFrame(animate);
+  if (mixer) mixer.update(clock.getDelta());
+  renderer.render(scene, camera);
+}
+animate();
+</script>
+</body>
+</html>

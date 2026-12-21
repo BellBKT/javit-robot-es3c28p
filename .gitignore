@@ -1,0 +1,13 @@
+# ESP-IDF build & local secrets
+build/
+sdkconfig
+sdkconfig.old
+managed_components/
+dependencies.lock
+
+# ห้าม commit ไฟล์ที่มีรหัสผ่าน/API Keys จริง
+sdcard/agent/tuya.json
+sdcard/agent/cameras.json
+sdcard/agent/ltm.jsonl
+sdcard/agent/ltm.jsonl.bak
+sdcard/agent/ltm.jsonl.tmp

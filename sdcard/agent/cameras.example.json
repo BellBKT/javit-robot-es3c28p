@@ -1,0 +1,15 @@
+{
+  "note": "คัดลอกไฟล์นี้เป็น /sdcard/agent/cameras.json บนการ์ด SD (รองรับกล้อง HiLook/Hikvision/Reolink ต่อตรงไม่ต้องเปิดคอมช่วย)",
+  "cameras": [
+    {
+      "id": "c1",
+      "name": "CAM-01 หน้าบ้าน (HiLook)",
+      "url": "http://192.168.1.50/ISAPI/Streaming/channels/101/picture"
+    },
+    {
+      "id": "c2",
+      "name": "CAM-02 โรงจอดรถ",
+      "url": "http://192.168.1.51/ISAPI/Streaming/channels/101/picture"
+    }
+  ]
+}
