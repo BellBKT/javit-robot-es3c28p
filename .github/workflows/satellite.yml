@@ -1,1 +1,60 @@
+name: Build Satellite (บอร์ดลูก)
 
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "เวอร์ชัน เช่น 0.1.0 (เว้นว่าง = build อย่างเดียว ไม่ขึ้น Release)"
+        required: false
+        default: ""
+  push:
+    paths:
+      - "satellite/**"
+      - ".github/workflows/satellite.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install platformio esptool==4.8.1
+
+      - name: Build loopback test
+        working-directory: satellite
+        run: pio run -e loopback
+
+      - name: Pack .bin files
+        working-directory: satellite
+        run: |
+          set -e
+          B=.pio/build/loopback
+          BOOT_APP0=$(find ~/.platformio/packages -name boot_app0.bin | head -1)
+          mkdir -p dist
+          python -m esptool --chip esp32s3 merge_bin -o dist/JAVIT-satellite-loopback-factory.bin \
+            --flash_mode keep --flash_size 4MB \
+            0x0 $B/bootloader.bin 0x8000 $B/partitions.bin 0xe000 "$BOOT_APP0" 0x10000 $B/firmware.bin
+          cp $B/firmware.bin dist/JAVIT-satellite-loopback-app.bin
+          cp README.md dist/JAVIT-satellite-README.md
+          cd dist && sha256sum *.bin > SHA256SUMS.txt && ls -l
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: javit-satellite
+          path: satellite/dist/*
+          if-no-files-found: error
+
+      - name: Publish Release
+        if: github.event_name == 'workflow_dispatch' && inputs.version != ''
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: satellite-v${{ inputs.version }}
+          name: JAVIT Satellite v${{ inputs.version }} (บอร์ดลูก ESP32-S3 Super Mini)
+          body_path: satellite/RELEASE_NOTES.md
+          make_latest: "false"
+          files: satellite/dist/*
