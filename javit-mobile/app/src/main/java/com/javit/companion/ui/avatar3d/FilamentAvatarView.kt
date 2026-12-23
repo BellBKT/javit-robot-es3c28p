@@ -9,7 +9,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 import com.google.android.filament.IndirectLight
 import com.google.android.filament.LightManager
-import com.google.android.filament.Skybox
+import com.google.android.filament.Renderer
+import com.google.android.filament.View
 import com.google.android.filament.utils.ModelViewer
 import com.google.android.filament.utils.Utils
 import java.io.File
@@ -67,16 +68,20 @@ fun FilamentAvatarView(
                     true
                 }
 
-                // พื้นหลังสีเข้มเข้ากับธีมแอป + Ambient IBL (Spherical Harmonics) เพื่อให้ PBR/Metallic สว่างชัดเจน
+                // พื้นหลังโปร่งใส (ให้พื้นหลัง Iron Man / JARVIS HUD ด้านหลังโชว์ทะลุได้)
                 val engine = mv.engine
-                mv.scene.skybox = Skybox.Builder()
-                    .color(0.08f, 0.12f, 0.20f, 1.0f)
-                    .build(engine)
+                mv.view.blendMode = View.BlendMode.TRANSLUCENT
+                mv.scene.skybox = null
+                mv.renderer.clearOptions = Renderer.ClearOptions().apply {
+                    clear = true
+                    clearColor = floatArrayOf(0f, 0f, 0f, 0f)
+                }
 
+                // Ambient IBL + ไฟสตูดิโอ 3 จุด ให้เกราะแดง-ทองของ Iron Man เงางามแบบในหนัง
                 val sh = floatArrayOf(
-                    0.85f, 0.88f, 0.95f,
-                    0.15f, 0.16f, 0.18f,
-                    0.10f, 0.10f, 0.12f,
+                    0.80f, 0.88f, 0.98f,
+                    0.15f, 0.17f, 0.22f,
+                    0.10f, 0.12f, 0.15f,
                     0.05f, 0.05f, 0.06f,
                     0.0f,  0.0f,  0.0f,
                     0.0f,  0.0f,  0.0f,
@@ -86,26 +91,26 @@ fun FilamentAvatarView(
                 )
                 mv.scene.indirectLight = IndirectLight.Builder()
                     .irradiance(3, sh)
-                    .intensity(35_000.0f)
+                    .intensity(38_000.0f)
                     .build(engine)
 
                 val keyLight = com.google.android.filament.EntityManager.get().create()
                 LightManager.Builder(LightManager.Type.DIRECTIONAL)
-                    .color(1.0f, 0.98f, 0.95f)
-                    .intensity(120_000.0f)
-                    .direction(-0.35f, -0.5f, -0.8f)
+                    .color(1.0f, 0.96f, 0.90f)
+                    .intensity(125_000.0f)
+                    .direction(-0.35f, -0.45f, -0.82f)
                     .castShadows(false)
                     .build(engine, keyLight)
                 mv.scene.addEntity(keyLight)
 
-                val fillLight = com.google.android.filament.EntityManager.get().create()
+                val rimLight = com.google.android.filament.EntityManager.get().create()
                 LightManager.Builder(LightManager.Type.DIRECTIONAL)
-                    .color(0.80f, 0.90f, 1.0f)
-                    .intensity(65_000.0f)
-                    .direction(0.6f, 0.2f, -0.7f)
+                    .color(0.25f, 0.85f, 1.0f)   // แสงฟ้า Cyan สะท้อนขอบเกราะแนว Arc Reactor
+                    .intensity(80_000.0f)
+                    .direction(0.7f, 0.15f, 0.65f)
                     .castShadows(false)
-                    .build(engine, fillLight)
-                mv.scene.addEntity(fillLight)
+                    .build(engine, rimLight)
+                mv.scene.addEntity(rimLight)
 
                 tag = modelReloadKey
                 loadGlbModel(ctx, mv)?.let { controllerRef.value = it }
