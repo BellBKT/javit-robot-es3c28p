@@ -136,7 +136,7 @@ static void setLed(uint8_t r, uint8_t g, uint8_t b) {
 static void updateLed() {
     static uint32_t lastBlink = 0;
     static bool blinkOn = false;
-    const uint32_t now = millis();
+    uint32_t now = millis();
 
     if (errorUntilMs && (int32_t)(now - errorUntilMs) < 0) {
         setLed(60, 0, 0);
@@ -274,7 +274,7 @@ static void spkTask(void*) {
             }
             spk.write((uint8_t*)buf, samples * sizeof(int16_t));
         } else {
-            const bool timedOut = (millis() - lastSpkRxMs) > kSpkTailMs;
+            const bool timedOut = (int32_t)(millis() - lastSpkRxMs) > (int32_t)kSpkTailMs;
             if (spkEndFlag || timedOut) {
                 for (int i = 0; i < 6; i++) spk.write((uint8_t*)zeros, sizeof(zeros));
                 digitalWrite(PIN_SPK_SD, LOW);
@@ -581,7 +581,7 @@ void setup() {
 void loop() {
     pollSerial();
 
-    const uint32_t now = millis();
+    uint32_t now = millis();
     static bool wasWifiUp = false;
     const bool wifiUp = (WiFi.status() == WL_CONNECTED);
 
@@ -610,9 +610,10 @@ void loop() {
     }
 
     pollUdp();
+    now = millis();
 
     // ตรวจ timeout การเชื่อมต่อบอร์ดหลัก
-    if (mainLinked && (now - lastMainRxMs) > kLinkTimeoutMs) {
+    if (mainLinked && (int32_t)(now - lastMainRxMs) > (int32_t)kLinkTimeoutMs) {
         Serial.println("[SAT] ขาดการติดต่อจากบอร์ดหลัก กำลังค้นหาใหม่...");
         mainLinked = false;
         micStreaming = false;

@@ -44,7 +44,7 @@ static const char kWebUiHtml[] PROGMEM = R"HTML(<!DOCTYPE html>
 </style>
 </head>
 <body>
-<h1>JAVIT Satellite <span class="badge">v0.4.1</span></h1>
+<h1>JAVIT Satellite <span class="badge">v0.4.2</span></h1>
 
 <div class="card">
   <h2>สถานะการทำงาน</h2>

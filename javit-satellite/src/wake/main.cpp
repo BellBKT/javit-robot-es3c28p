@@ -159,7 +159,7 @@ static void setLed(uint8_t r, uint8_t g, uint8_t b) {
 static void updateLed() {
     static uint32_t lastBlink = 0;
     static bool blinkOn = false;
-    const uint32_t now = millis();
+    uint32_t now = millis();
 
     if (errorUntilMs && (int32_t)(now - errorUntilMs) < 0) {
         setLed(60, 0, 0);
@@ -311,7 +311,7 @@ static void spkTask(void*) {
             }
             spk.write((uint8_t*)buf, samples * sizeof(int16_t));
         } else {
-            const bool timedOut = (millis() - lastSpkRxMs) > kSpkTailMs;
+            const bool timedOut = (int32_t)(millis() - lastSpkRxMs) > (int32_t)kSpkTailMs;
             if (spkEndFlag || timedOut) {
                 for (int i = 0; i < 6; i++) spk.write((uint8_t*)zeros, sizeof(zeros));
                 digitalWrite(PIN_SPK_SD, LOW);
@@ -372,7 +372,7 @@ static void micTask(void*) {
         if (micStreaming && mainLinked) {
             // ถ้าอยู่ในโหมดคำปลุก ให้ตรวจ VAD เพื่อรู้ว่าผู้ใช้หยุดพูดแล้วหรือยัง
             if (wakeModeActive) {
-                const uint32_t now = millis();
+                uint32_t now = millis();
                 // ข้าม 180ms แรกเพื่อไม่ให้นับเสียงติ๊งเข้า VAD
                 if (now - wakeStartMs > 180) {
                     const float thresh = (noiseFloorRms * kVadNoiseMult > kVadMinRms)
@@ -469,7 +469,7 @@ static void pollUdp() {
 }
 
 static void printStatus() {
-    Serial.println("--- JAVIT Satellite v0.4.1 (Web UI + Wake Word + PTT) ---");
+    Serial.println("--- JAVIT Satellite v0.4.2 (Web UI + Wake Word + PTT) ---");
     Serial.printf("Wi-Fi SSID : %s (%s)\n", cfg.ssid[0] ? cfg.ssid : "(ยังไม่ตั้ง)",
                   WiFi.status() == WL_CONNECTED ? WiFi.localIP().toString().c_str() : "ไม่ได้เชื่อมต่อ");
     Serial.printf("Host config: %s\n", cfg.host[0] ? cfg.host : "(ค้นหาอัตโนมัติ)");
@@ -762,7 +762,7 @@ void setup() {
     digitalWrite(PIN_SPK_SD, LOW);
     setLed(40, 15, 0);
 
-    Serial.println("\n=== JAVIT Satellite v0.4.1 (Web UI + Wake Word + PTT) ===");
+    Serial.println("\n=== JAVIT Satellite v0.4.2 (Web UI + Wake Word + PTT) ===");
     Serial.printf("PSRAM: %u bytes, Free Internal: %u bytes\n",
                   (unsigned)ESP.getPsramSize(), (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
 
@@ -821,7 +821,7 @@ void setup() {
 
 void loop() {
     pollSerial();
-    const uint32_t now = millis();
+    uint32_t now = millis();
 
     if (rebootAtMs && (int32_t)(now - rebootAtMs) >= 0) {
         ESP.restart();
@@ -884,8 +884,9 @@ void loop() {
     }
 
     pollUdp();
+    now = millis();
 
-    if (mainLinked && (now - lastMainRxMs) > kLinkTimeoutMs) {
+    if (mainLinked && (int32_t)(now - lastMainRxMs) > (int32_t)kLinkTimeoutMs) {
         Serial.println("[SAT] ขาดการติดต่อจากบอร์ดหลัก กำลังค้นหาใหม่...");
         mainLinked = false;
         micStreaming = false;
@@ -928,9 +929,9 @@ void loop() {
 
     // 2) ตรวจจบประโยคอัตโนมัติในโหมดคำปลุก (Auto-VAD)
     if (wakeModeActive && micStreaming) {
-        const bool silenceDone = wakeHeardSpeech && (now - wakeLastVoiceMs >= kWakeSilenceEndMs);
-        const bool noSpeech    = !wakeHeardSpeech && (now - wakeStartMs >= kWakeNoSpeechMs);
-        const bool tooLong     = (now - wakeStartMs >= kWakeMaxTalkMs);
+        const bool silenceDone = wakeHeardSpeech && ((int32_t)(now - wakeLastVoiceMs) >= (int32_t)kWakeSilenceEndMs);
+        const bool noSpeech    = !wakeHeardSpeech && ((int32_t)(now - wakeStartMs) >= (int32_t)kWakeNoSpeechMs);
+        const bool tooLong     = ((int32_t)(now - wakeStartMs) >= (int32_t)kWakeMaxTalkMs);
 
         if (silenceDone || noSpeech || tooLong) {
             Serial.printf("[Wake] จบการฟัง (%s)\n",
