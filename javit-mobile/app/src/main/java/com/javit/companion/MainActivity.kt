@@ -278,9 +278,18 @@ private fun HomeScreen(status: ConnectionStatus, state: DeviceState, vm: JavitVi
             ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         )
     }
-    val homePermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        hasMicPerm = granted
-        if (granted) vm.setMobileAudioMode(true)
+    val homePermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { res ->
+        val micOk = res[Manifest.permission.RECORD_AUDIO] == true ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        hasMicPerm = micOk
+        if (micOk) vm.setMobileAudioMode(true)
+    }
+    fun requestMicAndNotif() {
+        val perms = mutableListOf(Manifest.permission.RECORD_AUDIO)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            perms.add(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        homePermLauncher.launch(perms.toTypedArray())
     }
 
     val autoAnim = AvatarAnimState.from(state, mobileTalking, mobileSpeaking)
@@ -374,7 +383,7 @@ private fun HomeScreen(status: ConnectionStatus, state: DeviceState, vm: JavitVi
                         detectTapGestures(
                             onPress = {
                                 if (!hasMicPerm) {
-                                    homePermLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                    requestMicAndNotif()
                                     return@detectTapGestures
                                 }
                                 if (!mobileMode) vm.setMobileAudioMode(true)
@@ -408,7 +417,7 @@ private fun HomeScreen(status: ConnectionStatus, state: DeviceState, vm: JavitVi
                 selected = wakeOn,
                 onClick = {
                     if (!hasMicPerm) {
-                        homePermLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                        requestMicAndNotif()
                     } else {
                         vm.setMobileWakeEnabled(!wakeOn)
                     }
