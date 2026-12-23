@@ -54,3 +54,10 @@ jobs:
           make_latest: "false"
           body_path: javit-satellite/README.md
           files: javit-satellite/dist/*
+
+      - name: Clean up superseded v0.5.0 release
+        if: startsWith(github.ref, 'refs/tags/') && github.ref_name != 'satellite-v0.5.0'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release delete "satellite-v0.5.0" --yes --cleanup-tag || true

@@ -106,7 +106,7 @@ void SatOled::cmd(uint8_t c) {
     Wire.endTransmission();
 }
 
-bool SatOled::begin(int pinSda, int pinScl) {
+bool SatOled::begin(int pinSda, int pinScl, bool flip180) {
     Wire.begin(pinSda, pinScl);
     Wire.setClock(400000);
 
@@ -128,8 +128,8 @@ bool SatOled::begin(int pinSda, int pinScl) {
         0x40,       // Start line 0
         0x8D, 0x14, // Charge pump ON
         0x20, 0x00, // Horizontal addressing mode
-        0xA1,       // Segment remap
-        0xC8,       // COM scan dec
+        0xA1,       // Segment remap (will be updated by setFlip)
+        0xC8,       // COM scan dec (will be updated by setFlip)
         0xDA, 0x12, // COM pins
         0x81, 0xCF, // Contrast
         0xD9, 0xF1, // Pre-charge
@@ -142,11 +142,22 @@ bool SatOled::begin(int pinSda, int pinScl) {
     for (uint8_t c : kInitSeq) cmd(c);
 
     _ready = true;
+    setFlip(flip180);
     clear();
     drawTextCentered(18, "JAVIT SAT", 2);
-    drawTextCentered(42, "v0.5.0 OLED READY", 1);
+    drawTextCentered(42, "v0.5.1 OLED READY", 1);
     flush();
     return true;
+}
+
+void SatOled::setFlip(bool flip180) {
+    _flipped = flip180;
+    if (!_ready) return;
+    // 0° = 0xA1 + 0xC8 | 180° = 0xA0 + 0xC0
+    cmd(flip180 ? 0xA0 : 0xA1);
+    cmd(flip180 ? 0xC0 : 0xC8);
+    _lastDrawMs = 0;  // บังคับวาดใหม่ทันที
+    flush();
 }
 
 void SatOled::clear() {

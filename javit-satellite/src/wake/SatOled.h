@@ -23,7 +23,9 @@ enum class OledMode : uint8_t {
 
 class SatOled {
 public:
-    bool begin(int pinSda, int pinScl);
+    bool begin(int pinSda, int pinScl, bool flip180 = true);
+    void setFlip(bool flip180);
+    bool isFlipped() const { return _flipped; }
     bool ready() const { return _ready; }
     uint8_t address() const { return _addr; }
 
@@ -51,6 +53,7 @@ private:
     void drawStatusIcons(bool wifiUp, bool mainLinked);
 
     bool _ready = false;
+    bool _flipped = true;
     uint8_t _addr = 0x3C;
     uint32_t _lastDrawMs = 0;
     uint8_t _fb[128 * 8] = {0};  // 1024 bytes

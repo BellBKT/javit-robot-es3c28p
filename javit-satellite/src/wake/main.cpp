@@ -110,6 +110,7 @@ struct Config {
     char wake[24] = "hiesp";  // hiesp | jarvis | alexa | off
     float wakeThresh = 0.55f;
     uint8_t volume = 80;
+    bool oledFlip = true;     // หมุนจอ OLED 180° (ปรับสลับได้จากหน้าเว็บมือถือทันที)
 };
 
 static Config cfg;
@@ -205,6 +206,7 @@ static void loadConfig() {
     if (!cfg.wake[0]) strcpy(cfg.wake, "hiesp");
     cfg.wakeThresh = prefs.getFloat("wthr", 0.55f);
     cfg.volume = prefs.getUChar("vol", 80);
+    cfg.oledFlip = prefs.getBool("oflip", true);
     prefs.end();
 }
 
@@ -217,6 +219,7 @@ static void saveConfig() {
     prefs.putString("wake", cfg.wake);
     prefs.putFloat("wthr", cfg.wakeThresh);
     prefs.putUChar("vol", cfg.volume);
+    prefs.putBool("oflip", cfg.oledFlip);
     prefs.end();
 }
 
@@ -521,7 +524,7 @@ static void updateOledDisplay() {
 }
 
 static void printStatus() {
-    Serial.println("--- JAVIT Satellite v0.5.0 (OLED + Web UI + Wake Word + PTT) ---");
+    Serial.println("--- JAVIT Satellite v0.5.1 (OLED + Web UI + Wake Word + PTT) ---");
     Serial.printf("Wi-Fi SSID : %s (%s)\n", cfg.ssid[0] ? cfg.ssid : "(ยังไม่ตั้ง)",
                   WiFi.status() == WL_CONNECTED ? WiFi.localIP().toString().c_str() : "ไม่ได้เชื่อมต่อ");
     Serial.printf("Host config: %s\n", cfg.host[0] ? cfg.host : "(ค้นหาอัตโนมัติ)");
@@ -533,10 +536,10 @@ static void printStatus() {
     Serial.printf("Shared key : %s | Volume: %u%% | Noise floor: %.0f\n",
                   cfg.key[0] ? "(ตั้งแล้ว)" : "(ไม่ได้ตั้ง)", cfg.volume, noiseFloorRms);
     Serial.printf("Packets    : MIC tx=%lu, SPK rx=%lu\n", (unsigned long)statMicTx, (unsigned long)statSpkRx);
-    if (oled.ready()) Serial.printf("OLED 0.96\" : เชื่อมต่อแล้ว (I2C 0x%02X, SDA=GP%d, SCL=GP%d)\n", oled.address(), PIN_OLED_SDA, PIN_OLED_SCL);
+    if (oled.ready()) Serial.printf("OLED 0.96\" : เชื่อมต่อแล้ว (I2C 0x%02X, SDA=GP%d, SCL=GP%d, หมุน=%s)\n", oled.address(), PIN_OLED_SDA, PIN_OLED_SCL, cfg.oledFlip ? "180°" : "0°");
     else Serial.printf("OLED 0.96\" : ไม่พบจอ (ทำงานโหมดไม่มีจอได้ปกติ; ต่อเพิ่มได้ที่ SDA=GP%d, SCL=GP%d)\n", PIN_OLED_SDA, PIN_OLED_SCL);
     Serial.println("คำสั่ง: set wifi <ssid> <pass> | set ssid <ssid> | set pass <pass> | set host <ip|auto>");
-    Serial.println("        set wake <hiesp|jarvis|alexa|off> | set wakethresh <0.40-0.90> | set key <secret|clear> | set vol <0-100> | status | reboot");
+    Serial.println("        set wake <hiesp|jarvis|alexa|off> | set wakethresh <0.40-0.90> | set key <secret|clear> | set vol <0-100> | set oledflip <0|1> | status | reboot");
 }
 
 static void handleSerialLine(String line) {
@@ -627,6 +630,14 @@ static void handleSerialLine(String line) {
         Serial.printf("ระดับเสียง: %u%%\n", cfg.volume);
         return;
     }
+    if (line.startsWith("set oledflip ")) {
+        String f = line.substring(13); f.trim(); f.toLowerCase();
+        cfg.oledFlip = (f == "1" || f == "on" || f == "true" || f == "180");
+        saveConfig();
+        oled.setFlip(cfg.oledFlip);
+        Serial.printf("ทิศทางจอ OLED: %s\n", cfg.oledFlip ? "หมุน 180°" : "ปกติ 0°");
+        return;
+    }
     Serial.println("ไม่รู้จักคำสั่ง พิมพ์ help เพื่อดูรายการคำสั่ง");
 }
 
@@ -702,7 +713,8 @@ static void setupWebServer() {
         j += "\"detections\":" + String((unsigned long)wakeWord.detections()) + ",";
         j += "\"mic_tx\":" + String((unsigned long)statMicTx) + ",";
         j += "\"spk_rx\":" + String((unsigned long)statSpkRx) + ",";
-        j += "\"oled\":" + String(oled.ready() ? "true" : "false");
+        j += "\"oled\":" + String(oled.ready() ? "true" : "false") + ",";
+        j += "\"oflip\":" + String(cfg.oledFlip ? "1" : "0");
         j += "}";
         webServer.send(200, "application/json; charset=utf-8", j);
     });
@@ -761,6 +773,10 @@ static void setupWebServer() {
             if (v < 0) v = 0; if (v > 100) v = 100;
             cfg.volume = (uint8_t)v;
         }
+        if (webServer.hasArg("oflip")) {
+            cfg.oledFlip = (webServer.arg("oflip").toInt() != 0);
+            oled.setFlip(cfg.oledFlip);
+        }
         if (webServer.hasArg("host")) {
             String h = webServer.arg("host"); h.trim();
             if (strcmp(cfg.host, h.c_str()) != 0) {
@@ -817,19 +833,19 @@ void setup() {
     digitalWrite(PIN_SPK_SD, LOW);
     setLed(40, 15, 0);
 
-    Serial.println("\n=== JAVIT Satellite v0.5.0 (OLED + Web UI + Wake Word + PTT) ===");
+    Serial.println("\n=== JAVIT Satellite v0.5.1 (OLED + Web UI + Wake Word + PTT) ===");
     Serial.printf("PSRAM: %u bytes, Free Internal: %u bytes\n",
                   (unsigned)ESP.getPsramSize(), (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
 
-    if (oled.begin(PIN_OLED_SDA, PIN_OLED_SCL)) {
-        Serial.printf("[OLED] พบจอ SSD1306 0.96\" ที่ 0x%02X (SDA=GP%d, SCL=GP%d)\n",
-                      oled.address(), PIN_OLED_SDA, PIN_OLED_SCL);
+    loadConfig();
+    if (oled.begin(PIN_OLED_SDA, PIN_OLED_SCL, cfg.oledFlip)) {
+        Serial.printf("[OLED] พบจอ SSD1306 0.96\" ที่ 0x%02X (SDA=GP%d, SCL=GP%d, หมุน=%s)\n",
+                      oled.address(), PIN_OLED_SDA, PIN_OLED_SCL, cfg.oledFlip ? "180°" : "0°");
     } else {
         Serial.printf("[OLED] ไม่พบจอ SSD1306 (ทำงานต่อแบบไม่มีจอปกติ; ขา SDA=GP%d, SCL=GP%d)\n",
                       PIN_OLED_SDA, PIN_OLED_SCL);
     }
 
-    loadConfig();
     udpMtx = xSemaphoreCreateMutex();
 
     if (!spkRing.init(kSpkRingBytes)) {

@@ -44,7 +44,7 @@ static const char kWebUiHtml[] PROGMEM = R"HTML(<!DOCTYPE html>
 </style>
 </head>
 <body>
-<h1>JAVIT Satellite <span class="badge">v0.5.0 OLED</span></h1>
+<h1>JAVIT Satellite <span class="badge">v0.5.1 OLED</span></h1>
 
 <div class="card">
   <h2>สถานะการทำงาน</h2>
@@ -78,6 +78,11 @@ static const char kWebUiHtml[] PROGMEM = R"HTML(<!DOCTYPE html>
   <input type="range" id="wthr" min="0.40" max="0.90" step="0.01" value="0.55" oninput="thr_v.textContent=Number(this.value).toFixed(2)">
   <label>ความดังลำโพง: <b id="vol_v">80%</b></label>
   <input type="range" id="vol" min="0" max="100" step="5" value="80" oninput="vol_v.textContent=this.value+'%'">
+  <label>ทิศทางจอ OLED 0.96"</label>
+  <select id="oflip">
+    <option value="1">หมุน 180° (กลับหัว)</option>
+    <option value="0">ปกติ (0°)</option>
+  </select>
 </div>
 
 <div class="card">
@@ -116,6 +121,7 @@ async function loadStatus(){
       document.getElementById('thr_v').textContent=Number(d.wthr||0.55).toFixed(2);
       document.getElementById('vol').value=d.vol??80;
       document.getElementById('vol_v').textContent=(d.vol??80)+'%';
+      document.getElementById('oflip').value=String(d.oflip??1);
       document.getElementById('host').value=d.host||'';
       document.getElementById('key').value=d.key||'';
     }
@@ -145,6 +151,7 @@ async function saveCfg(){
   p.set('wake',document.getElementById('wake').value);
   p.set('wthr',document.getElementById('wthr').value);
   p.set('vol',document.getElementById('vol').value);
+  p.set('oflip',document.getElementById('oflip').value);
   p.set('host',document.getElementById('host').value.trim());
   p.set('key',document.getElementById('key').value.trim());
   try{
