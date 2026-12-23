@@ -247,13 +247,13 @@ private fun HomeScreen(status: ConnectionStatus, state: DeviceState, vm: JavitVi
     val activeAnim = previewAnim ?: autoAnim
 
     Column(
-        modifier = Modifier.fillMaxSize().padding(14.dp),
+        modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        // หน้าต่างแสดงผลตัวละคร JAVIT 3D (Google Filament + .glb)
+        // หน้าต่างแสดงผลตัวละคร JAVIT 3D (65–70% ของจอ เพื่อโชว์หุ่นเต็มตัวชัดเจน)
         Card(
-            modifier = Modifier.fillMaxWidth().height(270.dp),
+            modifier = Modifier.fillMaxWidth().weight(0.68f),
             shape = RoundedCornerShape(20.dp)
         ) {
             Box(Modifier.fillMaxSize()) {
@@ -318,17 +318,17 @@ private fun HomeScreen(status: ConnectionStatus, state: DeviceState, vm: JavitVi
             }
         }
 
-        Card(Modifier.fillMaxWidth().weight(1f), shape = RoundedCornerShape(16.dp)) {
-            Column(Modifier.padding(14.dp)) {
-                Text("บทสนทนาล่าสุด", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
-                Spacer(Modifier.height(6.dp))
+        Card(Modifier.fillMaxWidth().weight(0.20f), shape = RoundedCornerShape(14.dp)) {
+            Column(Modifier.padding(10.dp)) {
                 val last = msgs.lastOrNull()
                 if (last == null) {
-                    Text("ยังไม่มีข้อความสนทนา — เชื่อมต่อบอร์ดในแท็บ \"ระบบ\" เพื่อเริ่มต้น", color = Color.Gray)
+                    Text("บทสนทนาล่าสุด: ยังไม่มีข้อความ", color = Color.Gray, fontSize = 13.sp)
                 } else {
-                    Text(if (last.role == 'u') "คุณ:" else "JAVIT:", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                    Spacer(Modifier.height(4.dp))
-                    Text(last.text, fontSize = 14.sp)
+                    Text(
+                        "${if (last.role == 'u') "คุณ" else "JAVIT"}: ${last.text}",
+                        fontSize = 13.sp,
+                        maxLines = 3
+                    )
                 }
             }
         }
