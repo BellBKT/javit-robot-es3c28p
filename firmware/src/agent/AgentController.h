@@ -595,6 +595,9 @@ private:
     uint32_t _lastBlipLog = 0;
     uint32_t _replyWatchAt = 0;  // speech sent at; cleared by any answer
     bool _heardSinceSend = false;
+    bool _satTalking = false;      // บอร์ดลูกกำลังกดปุ่มส่งเสียงไมค์อยู่
+    bool _satStopPending = false;  // รอส่ง sendAudioStreamEnd หลัง _preroll ระบายหมด
+    bool _satReplyRoute = false;   // ส่งเสียงตอบจาก Gemini ไปเล่นที่บอร์ดลูก
     // diagnostic recording ("rec" console command / PC app)
     PsVector<int16_t> _rec;
     PsVector<uint8_t> _recFlags;  // per 40-ms chunk: bit0 voice, bit1 sent to Gemini
@@ -652,6 +655,7 @@ private:
     void handleConnectivity();
     void updatePowerState();
     void handleAudioInput();
+    void handleSatellite(uint32_t now);
     void handleScheduler(uint32_t now);
     void handleSleepAndRestarts(uint32_t now);
     void handleConsolidation(uint32_t now);

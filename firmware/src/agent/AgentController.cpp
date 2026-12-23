@@ -303,6 +303,7 @@ void AgentController::loop() {
         lap("connectivity");
         _gemini.poll(30);
         lap("gemini");
+        handleSatellite(millis());
         handleAudioInput();
         lap("audioIn");
         deliverAnnouncements();

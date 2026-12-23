@@ -19,6 +19,7 @@
 #include "../audio/MusicLibrary.h"
 #include "../audio/RadioPlayer.h"
 #include "../phone/PhoneLink.h"
+#include "../satellite/SatelliteLink.h"
 #include "../audio/RadioStations.h"
 #include "../audio/WakeWordCatalog.h"
 #include "../system/OtaUpdater.h"

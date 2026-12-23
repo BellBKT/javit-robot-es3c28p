@@ -243,7 +243,8 @@ void AgentController::handleAudioInput() {
     const bool liveAllow = live && _configOk && !_muted;
     const bool allow = live ? liveAllow
                             : (wordTest || bargeIn ||
-                               (_configOk && !_muted && (!_powerSave || wordAtClock) && !(AGENT_HALF_DUPLEX && speaking)));
+                               (_configOk && !_muted && !_satTalking && (!_powerSave || wordAtClock) &&
+                                !(AGENT_HALF_DUPLEX && speaking)));
     // the assistant just finished: users answer right away (not when it is about to sleep - e.g. after
     // play_radio, the follow-up window would stream the radio as "user speech")
     auto armFollowUp = [&]() {
@@ -808,4 +809,99 @@ void AgentController::finishRecording() {
     _rec.clear();
     _rec.shrink_to_fit();
     _recFlags.clear();
+}
+
+// ============================================================
+// Satellite (บอร์ดลูก Wi-Fi UDP): รับเสียงไมค์ 16kHz ส่งต่อ Gemini
+// ============================================================
+void AgentController::handleSatellite(uint32_t now) {
+    gSatellite.poll(_wifiUp);
+
+    while (true) {
+        const SatelliteLink::Event ev = gSatellite.takeEvent();
+        if (ev == SatelliteLink::Event::None) break;
+
+        if (ev == SatelliteLink::Event::Start || ev == SatelliteLink::Event::Interrupt) {
+            if (!_configOk) {
+                gSatellite.sendCtrl(satproto::CTRL_ERROR);
+                continue;
+            }
+            if (_powerSave) leavePowerSave();
+            if (_sleeping) wake(false);
+            if (ev == SatelliteLink::Event::Interrupt || _audio->isPlaying() || _replyAudio) {
+                _audio->clearPlayback();
+                _dropAudio = true;
+                _dropSince = now;
+                flushAgentTurn(true);
+            }
+            endUtterance(now);
+            gSatellite.clearMic();
+            _preroll.clear();
+            _prerollDraining = false;
+            _satTalking = true;
+            _satStopPending = false;
+            _satReplyRoute = true;
+            noteActivity();
+            _face->setHint("บอร์ดลูกกำลังพูด...", 2000);
+            Serial.println("[Sat] เริ่มรับเสียงจากบอร์ดลูก");
+        } else if (ev == SatelliteLink::Event::Stop) {
+            if (_satTalking) {
+                _satTalking = false;
+                _satStopPending = true;
+                noteActivity();
+                Serial.println("[Sat] บอร์ดลูกปล่อยปุ่ม รอ AI ตอบ");
+            }
+        }
+    }
+
+    if (!gSatellite.connected()) {
+        if (_satTalking || _satStopPending) {
+            _satTalking = false;
+            _satStopPending = false;
+            _satReplyRoute = false;
+            _preroll.clear();
+            _prerollDraining = false;
+        }
+        return;
+    }
+
+    static int16_t* const satChunk = (int16_t*)psramMalloc(kChunk * sizeof(int16_t));
+    if (!satChunk) return;
+
+    // อ่านเสียงจากบอร์ดลูก (16kHz) -> ส่งให้ Gemini ทันทีถ้าพร้อม หรือเก็บใน _preroll ระหว่างรอปลุก session
+    while (gSatellite.micAvailable() > 0) {
+        const size_t n = gSatellite.readMic(satChunk, kChunk);
+        if (!n) break;
+        if (!_satTalking && !_satStopPending) continue;
+
+        noteActivity();
+        _dropAudio = false;
+        if (_gemini.isReady() && _preroll.count == 0 && _gemini.outboxSpace() > kOutboxReserve) {
+            _gemini.sendAudio(satChunk, n, AUDIO_UPLOAD_RATE);
+        } else {
+            _preroll.push(satChunk, n);
+        }
+    }
+
+    // ระบายเสียงที่ค้างอยู่ใน _preroll เมื่อ Gemini พร้อมแล้ว
+    if ((_satTalking || _satStopPending) && _gemini.isReady() && _preroll.count > 0) {
+        while (_preroll.count > 0 && _gemini.outboxSpace() > kOutboxReserve) {
+            const size_t n = _preroll.pop(satChunk, kChunk);
+            if (!n) break;
+            _dropAudio = false;
+            _gemini.sendAudio(satChunk, n, AUDIO_UPLOAD_RATE);
+        }
+    }
+
+    // ถ้าปล่อยปุ่มแล้วและเสียงทั้งหมดถูกส่งออกหมดแล้ว -> แจ้ง Gemini จบประโยค
+    if (_satStopPending && _gemini.isReady() && _preroll.count == 0 && gSatellite.micAvailable() == 0) {
+        _satStopPending = false;
+        _dropAudio = false;
+        _gemini.sendAudioStreamEnd();
+        _replyWatchAt = now;
+        _heardSinceSend = false;
+        _awaitingReply = true;
+        noteActivity();
+        _face->setHint("รอ AI ตอบบอร์ดลูก...", 2500);
+    }
 }

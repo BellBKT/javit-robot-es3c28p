@@ -1019,6 +1019,7 @@ void AgentController::onAudio(const int16_t* pcm, size_t samples) {
     if (!_replyAudio) {  // first audio of this reply: free the uplink for it
         cancelNudge();
         _replyAudio = true;
+        if (_satReplyRoute && gSatellite.connected()) gSatellite.sendCtrl(satproto::CTRL_SPEAK_START);
         _gemini.discardQueuedMic();
         _gemini.takeTurnReadMs();  // per-reply network figure starts now
         _replyT0 = millis();
@@ -1031,7 +1032,16 @@ void AgentController::onAudio(const int16_t* pcm, size_t samples) {
     markAnswered();
     noteActivity();
     _speechPacer.beginReply(_voiceBytes);  // T210: the first audio of a reply (its words may have come already)
-    _voiceBytes += (uint32_t)_audio->writeVoice((const uint8_t*)pcm, samples * 2);  // T210: the reply's timeline
+    if (_satReplyRoute && gSatellite.connected()) {
+        gSatellite.sendSpeaker(pcm, samples);
+        if (gSatellite.mirrorLocal()) {
+            _voiceBytes += (uint32_t)_audio->writeVoice((const uint8_t*)pcm, samples * 2);
+        } else {
+            _voiceBytes += (uint32_t)(samples * 2);
+        }
+    } else {
+        _voiceBytes += (uint32_t)_audio->writeVoice((const uint8_t*)pcm, samples * 2);  // T210: the reply's timeline
+    }
 }
 
 void AgentController::onInputTranscript(const char* text) {
@@ -1107,6 +1117,7 @@ void AgentController::cancelNudge() {
 void AgentController::onInterrupted() {
     if (liveActive()) return;  // T212: the interpreter keeps saying what it translated
     _audio->clearPlayback();
+    if (_satReplyRoute) gSatellite.sendCtrl(satproto::CTRL_SPEAK_END);
     _speechPacer.flush(_voiceBytes);  // T210: what was left of the words shows now
     flushAgentTurn(true);
     _dropAudio = false;
@@ -1114,6 +1125,7 @@ void AgentController::onInterrupted() {
 
 void AgentController::onGenerationComplete() {
     _audio->flushPlayback();
+    if (_satReplyRoute) gSatellite.sendCtrl(satproto::CTRL_SPEAK_END);
     if (liveActive()) return;  // T212
     _speechPacer.endReply(_voiceBytes);  // T210: all its audio and words are in - place the words by measure
     if (_speechPacer.pending()) Serial.printf("[Chat] words follow the voice: %lu B/char\n", (unsigned long)_speechPacer.bytesPerChar());
@@ -1131,6 +1143,10 @@ void AgentController::onTurnComplete() {
     Serial.printf("[Chat] turn complete (tokens/min %lu)%s\n", (unsigned long)tokensPerMinute(),
                   reasoning ? " - still reasoning" : "");
     _reasoningAt = reasoning ? millis() : 0;
+    if (_satReplyRoute && !reasoning) {
+        gSatellite.sendCtrl(satproto::CTRL_SPEAK_END);
+        _satReplyRoute = false;
+    }
     // T107: gemini-3.8-live sometimes ends the turn without a word right after a web tool result that took a few
     // seconds (the same result from the cache a minute later was answered). Ask once for the answer.
     // T110: an empty turn that started another lookup (the model chaining tools: gold price -> Thai gold news) is not
