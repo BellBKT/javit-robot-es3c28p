@@ -37,6 +37,7 @@ import javax.crypto.spec.SecretKeySpec
 class JavitAudioEngine(private val scope: CoroutineScope) {
     companion object {
         private const val MAIN_UDP_PORT = 47810
+        private const val LOCAL_UDP_PORT = 47811
         private const val MIC_RATE = 16000
         private const val SPK_RATE = 24000
         private const val MIC_FRAME_SAMPLES = 320   // 20 ms
@@ -97,21 +98,30 @@ class JavitAudioEngine(private val scope: CoroutineScope) {
         scope.launch(Dispatchers.IO) {
             try {
                 val addr = InetAddress.getByName(host)
-                val sock = DatagramSocket().apply { soTimeout = 250 }
+                // ผูกพอร์ต 47811 (kSatPort) เพื่อให้รับเสียงตอบ 24 kHz จากบอร์ดหลักได้ตรงพอร์ต
+                val sock = try {
+                    DatagramSocket(null).apply {
+                        reuseAddress = true
+                        bind(java.net.InetSocketAddress(LOCAL_UDP_PORT))
+                        soTimeout = 250
+                    }
+                } catch (_: Throwable) {
+                    DatagramSocket().apply { soTimeout = 250 }
+                }
                 mainAddr = addr
                 socket = sock
                 _active.value = true
 
-                // สร้าง AudioTrack 24 kHz mono 16-bit สำหรับเล่นเสียงตอบจาก Gemini
+                // สร้าง AudioTrack 24 kHz mono 16-bit (USAGE_MEDIA ออกลำโพงหลักชัดเจนและเสถียรทุกรุ่น)
                 val minBuf = AudioTrack.getMinBufferSize(
                     SPK_RATE,
                     AudioFormat.CHANNEL_OUT_MONO,
                     AudioFormat.ENCODING_PCM_16BIT
-                )
-                audioTrack = AudioTrack.Builder()
+                ).coerceAtLeast(4096)
+                val track = AudioTrack.Builder()
                     .setAudioAttributes(
                         AudioAttributes.Builder()
-                            .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
+                            .setUsage(AudioAttributes.USAGE_MEDIA)
                             .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                             .build()
                     )
@@ -125,7 +135,12 @@ class JavitAudioEngine(private val scope: CoroutineScope) {
                     .setBufferSizeInBytes(maxOf(minBuf * 2, 16384))
                     .setTransferMode(AudioTrack.MODE_STREAM)
                     .build()
-                audioTrack?.play()
+                if (track.state == AudioTrack.STATE_INITIALIZED) {
+                    audioTrack = track
+                    track.play()
+                } else {
+                    track.release()
+                }
 
                 // ส่ง HELLO ลงทะเบียน IP/Port ของมือถือกับบอร์ดหลัก
                 val name = "javit-mobile".toByteArray(Charsets.UTF_8)
@@ -161,7 +176,7 @@ class JavitAudioEngine(private val scope: CoroutineScope) {
                         }
                     }
                 }
-            } catch (_: Exception) {
+            } catch (_: Throwable) {
                 stop()
             }
         }
