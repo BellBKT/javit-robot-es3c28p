@@ -3,10 +3,11 @@ package com.javit.companion.ui.avatar3d
 import android.annotation.SuppressLint
 import android.content.Context
 import android.view.Choreographer
-import android.view.SurfaceView
+import android.view.TextureView
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
+import com.google.android.filament.IndirectLight
 import com.google.android.filament.LightManager
 import com.google.android.filament.Skybox
 import com.google.android.filament.utils.ModelViewer
@@ -57,7 +58,8 @@ fun FilamentAvatarView(
         modifier = modifier,
         factory = { ctx ->
             Utils.init()
-            SurfaceView(ctx).apply {
+            TextureView(ctx).apply {
+                isOpaque = false
                 val mv = ModelViewer(this)
                 viewerRef.value = mv
                 setOnTouchListener { _, event ->
@@ -65,16 +67,32 @@ fun FilamentAvatarView(
                     true
                 }
 
-                // พื้นหลังสีเข้มเข้ากับธีมแอป + แสง 3D แบบ Soft Studio
+                // พื้นหลังสีเข้มเข้ากับธีมแอป + Ambient IBL (Spherical Harmonics) เพื่อให้ PBR/Metallic สว่างชัดเจน
                 val engine = mv.engine
                 mv.scene.skybox = Skybox.Builder()
-                    .color(0.06f, 0.09f, 0.16f, 1.0f)
+                    .color(0.08f, 0.12f, 0.20f, 1.0f)
+                    .build(engine)
+
+                val sh = floatArrayOf(
+                    0.85f, 0.88f, 0.95f,
+                    0.15f, 0.16f, 0.18f,
+                    0.10f, 0.10f, 0.12f,
+                    0.05f, 0.05f, 0.06f,
+                    0.0f,  0.0f,  0.0f,
+                    0.0f,  0.0f,  0.0f,
+                    0.0f,  0.0f,  0.0f,
+                    0.0f,  0.0f,  0.0f,
+                    0.0f,  0.0f,  0.0f,
+                )
+                mv.scene.indirectLight = IndirectLight.Builder()
+                    .irradiance(3, sh)
+                    .intensity(35_000.0f)
                     .build(engine)
 
                 val keyLight = com.google.android.filament.EntityManager.get().create()
                 LightManager.Builder(LightManager.Type.DIRECTIONAL)
                     .color(1.0f, 0.98f, 0.95f)
-                    .intensity(110_000.0f)
+                    .intensity(120_000.0f)
                     .direction(-0.35f, -0.5f, -0.8f)
                     .castShadows(false)
                     .build(engine, keyLight)
@@ -82,13 +100,14 @@ fun FilamentAvatarView(
 
                 val fillLight = com.google.android.filament.EntityManager.get().create()
                 LightManager.Builder(LightManager.Type.DIRECTIONAL)
-                    .color(0.75f, 0.88f, 1.0f)
-                    .intensity(55_000.0f)
+                    .color(0.80f, 0.90f, 1.0f)
+                    .intensity(65_000.0f)
                     .direction(0.6f, 0.2f, -0.7f)
                     .castShadows(false)
                     .build(engine, fillLight)
                 mv.scene.addEntity(fillLight)
 
+                tag = modelReloadKey
                 loadGlbModel(ctx, mv)?.let { controllerRef.value = it }
             }
         },
