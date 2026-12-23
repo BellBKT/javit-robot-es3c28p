@@ -197,9 +197,9 @@ class JavitAudioEngine(private val scope: CoroutineScope) {
         mainAddr = null
     }
 
-    /** กดเริ่มพูดจากไมค์มือถือ (รองรับ barge-in ถ้า AI กำลังพูดอยู่) */
+    /** กดเริ่มพูดจากไมค์มือถือ (autoStopOnSilence=true สำหรับโหมดคำปลุก จบประโยคเองเมื่อเงียบ 1.5 วิ) */
     @SuppressLint("MissingPermission")
-    fun startTalking() {
+    fun startTalking(autoStopOnSilence: Boolean = false) {
         if (!_active.value || isStreamingMic.getAndSet(true)) return
         _talking.value = true
 
@@ -241,19 +241,51 @@ class JavitAudioEngine(private val scope: CoroutineScope) {
                 recorder.startRecording()
 
                 val pcmBuf = ByteArray(MIC_FRAME_BYTES)
+                val startMs = System.currentTimeMillis()
+                var lastVoiceMs = startMs
+                var heardSpeech = false
+
                 while (isActive && isStreamingMic.get() && _active.value) {
                     val read = recorder.read(pcmBuf, 0, pcmBuf.size)
                     if (read > 0) {
                         sendPacket(MSG_MIC, pcmBuf, read)
                         _micTxPackets.value = txCount.incrementAndGet()
+
+                        if (autoStopOnSilence) {
+                            // คำนวณ RMS ของเฟรม 16-bit PCM เพื่อตรวจจับการหยุดพูดอัตโนมัติ
+                            var sumSq = 0.0
+                            val samples = read / 2
+                            var i = 0
+                            while (i + 1 < read) {
+                                val s = ((pcmBuf[i + 1].toInt() shl 8) or (pcmBuf[i].toInt() and 0xFF)).toShort().toDouble()
+                                sumSq += s * s
+                                i += 2
+                            }
+                            val rms = kotlin.math.sqrt(sumSq / samples.coerceAtLeast(1))
+                            val now = System.currentTimeMillis()
+                            if (now - startMs > 250L && rms > 550.0) {
+                                heardSpeech = true
+                                lastVoiceMs = now
+                            }
+                            val silenceDone = heardSpeech && (now - lastVoiceMs >= 1500L)
+                            val noSpeech = !heardSpeech && (now - startMs >= 5000L)
+                            val maxReached = (now - startMs >= 15000L)
+                            if (silenceDone || noSpeech || maxReached) {
+                                break
+                            }
+                        }
                     }
                 }
-            } catch (_: Exception) {
+            } catch (_: Throwable) {
                 // จบการอัดอย่างปลอดภัย
             } finally {
-                try { aec?.release() } catch (_: Exception) {}
-                try { ns?.release() } catch (_: Exception) {}
-                try { recorder?.stop(); recorder?.release() } catch (_: Exception) {}
+                try { aec?.release() } catch (_: Throwable) {}
+                try { ns?.release() } catch (_: Throwable) {}
+                try { recorder?.stop(); recorder?.release() } catch (_: Throwable) {}
+                if (autoStopOnSilence && isStreamingMic.getAndSet(false)) {
+                    _talking.value = false
+                    sendCtrl(CTRL_STOP)
+                }
             }
         }
     }
