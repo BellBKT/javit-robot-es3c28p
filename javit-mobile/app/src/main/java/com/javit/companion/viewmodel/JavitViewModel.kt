@@ -2,6 +2,8 @@ package com.javit.companion.viewmodel
 
 import android.app.Application
 import android.content.Context
+import android.media.AudioManager
+import android.media.ToneGenerator
 import android.net.Uri
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -9,14 +11,18 @@ import androidx.datastore.preferences.preferencesDataStore
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.javit.companion.data.audio.JavitAudioEngine
+import com.javit.companion.data.audio.JavitWakeListener
 import com.javit.companion.data.local.ChatHistoryStore
 import com.javit.companion.data.model.ChatMessage
+import com.javit.companion.data.model.ConnectionStatus
 import com.javit.companion.data.model.DiscoveredBoard
 import com.javit.companion.data.net.JavitDiscovery
 import com.javit.companion.data.net.JavitTcpClient
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.io.File
@@ -30,6 +36,7 @@ class JavitViewModel(application: Application) : AndroidViewModel(application) {
     private val client = JavitTcpClient(viewModelScope)
     private val audioEngine = JavitAudioEngine(viewModelScope)
     private val historyStore = ChatHistoryStore(application)
+    private val wakeListener = JavitWakeListener(application) { onMobileWakeTriggered() }
 
     val connectionStatus = client.status
     val deviceState = client.deviceState
@@ -38,6 +45,10 @@ class JavitViewModel(application: Application) : AndroidViewModel(application) {
     val mobileSpeaking = audioEngine.speaking
     val micTxPackets = audioEngine.micTxPackets
     val spkRxPackets = audioEngine.spkRxPackets
+    val wakeStatusText = wakeListener.statusText
+
+    private val _wakeEnabled = MutableStateFlow(false)
+    val wakeEnabled = _wakeEnabled.asStateFlow()
 
     private val _modelReloadKey = MutableStateFlow(0)
     val modelReloadKey = _modelReloadKey.asStateFlow()
@@ -102,6 +113,44 @@ class JavitViewModel(application: Application) : AndroidViewModel(application) {
                 viewModelScope.launch(Dispatchers.IO) { historyStore.save(list) }
             }
         }
+
+        // หยุดฟังคำปลุกชั่วคราวเมื่อกำลังส่งเสียง, AI กำลังตอบ, หรือยังไม่ได้เชื่อมต่อบอร์ดหลัก
+        viewModelScope.launch {
+            combine(connectionStatus, mobileTalking, mobileSpeaking) { st, talk, spk ->
+                st != ConnectionStatus.CONNECTED || talk || spk
+            }.collect { shouldPause ->
+                wakeListener.setPaused(shouldPause)
+            }
+        }
+    }
+
+    private fun onMobileWakeTriggered() {
+        viewModelScope.launch {
+            // ส่งเสียงติ๊งสั้น ๆ ยืนยันว่าได้ยินคำปลุก
+            try {
+                val tg = ToneGenerator(AudioManager.STREAM_MUSIC, 80)
+                tg.startTone(ToneGenerator.TONE_PROP_BEEP2, 140)
+                delay(180)
+                tg.release()
+            } catch (_: Throwable) {}
+
+            // เปิดโหมดมือถืออัตโนมัติถ้ายังไม่เปิด แล้วเริ่มอัดเสียงแบบหยุดเองเมื่อเงียบ (Auto-VAD)
+            if (!audioEngine.active.value) {
+                val ip = _host.value
+                if (ip.isBlank()) return@launch
+                audioEngine.start(ip, _secretKey.value)
+                delay(220)
+            }
+            audioEngine.startTalking(autoStopOnSilence = true)
+        }
+    }
+
+    fun setMobileWakeEnabled(enabled: Boolean) {
+        _wakeEnabled.value = enabled
+        if (enabled && !audioEngine.active.value && _host.value.isNotBlank()) {
+            audioEngine.start(_host.value, _secretKey.value)
+        }
+        wakeListener.setEnabled(enabled)
     }
 
     fun scanBoards() {
@@ -169,7 +218,12 @@ class JavitViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun startMobileTalk() = audioEngine.startTalking()
+    fun startMobileTalk() {
+        if (!audioEngine.active.value && _host.value.isNotBlank()) {
+            audioEngine.start(_host.value, _secretKey.value)
+        }
+        audioEngine.startTalking(autoStopOnSilence = false)
+    }
     fun stopMobileTalk() = audioEngine.stopTalking()
 
     fun sendMessage(text: String) {
@@ -188,6 +242,7 @@ class JavitViewModel(application: Application) : AndroidViewModel(application) {
     fun setVolume(vol: Int) = client.sendCmd("volume", vol.coerceIn(0, 100))
 
     override fun onCleared() {
+        wakeListener.destroy()
         audioEngine.stop()
         client.disconnect()
         super.onCleared()
