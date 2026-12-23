@@ -15,8 +15,11 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -36,6 +39,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.javit.companion.data.model.ChatMessage
 import com.javit.companion.data.model.ConnectionStatus
 import com.javit.companion.data.model.DeviceState
+import com.javit.companion.ui.avatar3d.AvatarAnimState
+import com.javit.companion.ui.avatar3d.FilamentAvatarView
 import com.javit.companion.viewmodel.JavitViewModel
 
 class MainActivity : ComponentActivity() {
@@ -233,35 +238,62 @@ private fun VoiceScreen(status: ConnectionStatus, state: DeviceState, vm: JavitV
 @Composable
 private fun HomeScreen(status: ConnectionStatus, state: DeviceState, vm: JavitViewModel) {
     val msgs by vm.messages.collectAsState()
+    val mobileTalking by vm.mobileTalking.collectAsState()
+    val mobileSpeaking by vm.mobileSpeaking.collectAsState()
+    val reloadKey by vm.modelReloadKey.collectAsState()
+    var previewAnim by remember { mutableStateOf<AvatarAnimState?>(null) }
+
+    val autoAnim = AvatarAnimState.from(state, mobileTalking, mobileSpeaking)
+    val activeAnim = previewAnim ?: autoAnim
+
     Column(
-        modifier = Modifier.fillMaxSize().padding(16.dp),
+        modifier = Modifier.fillMaxSize().padding(14.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // พื้นที่สำหรับตัวละคร 3D (Phase 4: Filament GLB จะมาวางตรงนี้)
+        // หน้าต่างแสดงผลตัวละคร JAVIT 3D (Google Filament + .glb)
         Card(
-            modifier = Modifier.fillMaxWidth().height(220.dp),
+            modifier = Modifier.fillMaxWidth().height(270.dp),
             shape = RoundedCornerShape(20.dp)
         ) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    val ringColor = when (state.avatar) {
-                        "listening" -> Color(0xFF22C55E)
-                        "speaking" -> Color(0xFFA855F7)
-                        "thinking" -> Color(0xFFF59E0B)
-                        "error" -> Color(0xFFEF4444)
-                        else -> Color(0xFF38BDF8)
-                    }
-                    Box(
-                        Modifier.size(96.dp).clip(CircleShape).background(ringColor.copy(alpha = 0.2f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(Icons.Default.SmartToy, null, tint = ringColor, modifier = Modifier.size(52.dp))
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    Text(state.avatarLabelTh(), fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                    Text("อารมณ์: ${state.emotionLabelTh()} • ช่องเสียง: ${state.audioOwner}", fontSize = 13.sp, color = Color.Gray)
+            Box(Modifier.fillMaxSize()) {
+                FilamentAvatarView(
+                    targetState = activeAnim,
+                    modelReloadKey = reloadKey,
+                    modifier = Modifier.fillMaxSize()
+                )
+                Surface(
+                    color = Color(0xAA0F172A),
+                    shape = RoundedCornerShape(999.dp),
+                    modifier = Modifier.align(Alignment.TopStart).padding(10.dp)
+                ) {
+                    Text(
+                        "${state.avatarLabelTh()} • ${activeAnim.labelTh}",
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        fontSize = 12.sp,
+                        color = Color.White
+                    )
                 }
+                if (previewAnim != null) {
+                    TextButton(
+                        onClick = { previewAnim = null },
+                        modifier = Modifier.align(Alignment.TopEnd).padding(4.dp)
+                    ) { Text("กลับอัตโนมัติ", fontSize = 11.sp) }
+                }
+            }
+        }
+
+        // แถบทดสอบ 8 ท่า Animation (แตะเพื่อลองดูท่า 3D ได้ทันที)
+        LazyRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            items(AvatarAnimState.entries) { anim ->
+                FilterChip(
+                    selected = activeAnim == anim,
+                    onClick = { previewAnim = if (previewAnim == anim) null else anim },
+                    label = { Text(anim.clipName, fontSize = 11.sp) }
+                )
             }
         }
 
@@ -289,14 +321,14 @@ private fun HomeScreen(status: ConnectionStatus, state: DeviceState, vm: JavitVi
         Card(Modifier.fillMaxWidth().weight(1f), shape = RoundedCornerShape(16.dp)) {
             Column(Modifier.padding(14.dp)) {
                 Text("บทสนทนาล่าสุด", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(6.dp))
                 val last = msgs.lastOrNull()
                 if (last == null) {
                     Text("ยังไม่มีข้อความสนทนา — เชื่อมต่อบอร์ดในแท็บ \"ระบบ\" เพื่อเริ่มต้น", color = Color.Gray)
                 } else {
                     Text(if (last.role == 'u') "คุณ:" else "JAVIT:", fontWeight = FontWeight.Bold, fontSize = 13.sp)
                     Spacer(Modifier.height(4.dp))
-                    Text(last.text, fontSize = 15.sp)
+                    Text(last.text, fontSize = 14.sp)
                 }
             }
         }
@@ -406,11 +438,19 @@ private fun SystemScreen(status: ConnectionStatus, state: DeviceState, vm: Javit
     val savedKey by vm.secretKey.collectAsState()
     val boards by vm.discovered.collectAsState()
     val scanning by vm.scanning.collectAsState()
+    val customModel by vm.usingCustomModel.collectAsState()
 
     var ipText by remember(savedHost) { mutableStateOf(savedHost) }
     var keyText by remember(savedKey) { mutableStateOf(savedKey) }
 
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    val glbPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) vm.importCustomGlb(uri)
+    }
+
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
         Button(onClick = { vm.scanBoards() }, enabled = !scanning, modifier = Modifier.fillMaxWidth()) {
             Text(if (scanning) "กำลังค้นหาบอร์ด JAVIT ใน Wi-Fi..." else "ค้นหาบอร์ด JAVIT อัตโนมัติ")
         }
@@ -457,6 +497,29 @@ private fun SystemScreen(status: ConnectionStatus, state: DeviceState, vm: Javit
                 Text("สถานะ: ${status.labelTh}")
                 Text("สัญญาณ Wi-Fi บอร์ด: ${state.rssi} dBm")
                 Text("บอร์ดลูก (Satellite): ${if (state.satelliteConnected) "เชื่อมต่ออยู่" else "ไม่ได้เชื่อมต่อ"}")
+            }
+        }
+
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("ตัวละคร 3D (.glb) และประวัติแชท", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+                Text("โมเดลปัจจุบัน: ${if (customModel) "ไฟล์ .glb ที่ผู้ใช้เลือกเอง" else "JAVIT 3D เริ่มต้น (8 Animation)"}", fontSize = 12.sp, color = Color.Gray)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = { glbPicker.launch(arrayOf("*/*")) },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("เปลี่ยนโมเดล .glb", fontSize = 12.sp) }
+                    if (customModel) {
+                        OutlinedButton(
+                            onClick = { vm.resetDefaultGlb() },
+                            modifier = Modifier.weight(1f)
+                        ) { Text("ใช้โมเดลเริ่มต้น", fontSize = 12.sp) }
+                    }
+                }
+                OutlinedButton(
+                    onClick = { vm.clearLocalHistory() },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("ล้างประวัติแชทในเครื่อง (ไม่ลบความจำบนบอร์ด)") }
             }
         }
     }
