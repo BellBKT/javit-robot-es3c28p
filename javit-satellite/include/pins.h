@@ -15,3 +15,7 @@ constexpr int PIN_SPK_SD   = 10;   // HIGH = เปิดแอมป์, LOW = 
 // ปุ่มกดพูด (ต่อลง GND) และ RGB LED บนบอร์ด
 constexpr int PIN_BUTTON = 1;
 constexpr int PIN_LED    = 48;     // WS2812
+
+// จอ OLED SSD1306 0.96" (128x64 I2C - อุปกรณ์เสริม ตรวจจับอัตโนมัติ ไม่ต่อก็ทำงานได้ปกติ)
+constexpr int PIN_OLED_SDA = 11;
+constexpr int PIN_OLED_SCL = 12;

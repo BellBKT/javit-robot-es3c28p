@@ -16,6 +16,7 @@
 #include <freertos/task.h>
 #include <math.h>
 
+#include "SatOled.h"
 #include "SatWakeWord.h"
 #include "SatWebUi.h"
 #include "SatelliteProtocol.h"
@@ -119,14 +120,18 @@ static WiFiUDP udp;
 static SemaphoreHandle_t udpMtx = nullptr;
 static SpkRing spkRing;
 static SatWakeWord wakeWord;
+static SatOled oled;
 static WebServer webServer(80);
 static DNSServer dnsServer;
 static bool apMode = false;
 static bool webStarted = false;
 static bool mdnsStarted = false;
+static bool ntpStarted = false;
 static uint32_t wifiConnectStartMs = 0;
 static bool everConnectedWifi = false;
 static uint32_t rebootAtMs = 0;
+static volatile float micAudioLevel = 0.0f;
+static volatile float spkAudioLevel = 0.0f;
 
 static volatile State curState = State::SetupAp;
 static volatile bool mainLinked = false;
@@ -306,11 +311,18 @@ static void spkTask(void*) {
         if (gotBytes > 0) {
             const size_t samples = gotBytes / sizeof(int16_t);
             const float gain = cfg.volume / 100.0f;
-            if (gain < 0.99f) {
-                for (size_t i = 0; i < samples; i++) buf[i] = (int16_t)(buf[i] * gain);
+            double sumSq = 0.0;
+            for (size_t i = 0; i < samples; i++) {
+                if (gain < 0.99f) buf[i] = (int16_t)(buf[i] * gain);
+                sumSq += (double)buf[i] * (double)buf[i];
             }
+            const float spkRms = sqrtf((float)(sumSq / (double)samples));
+            float lvl = spkRms / 6000.0f;
+            if (lvl > 1.0f) lvl = 1.0f;
+            spkAudioLevel = spkAudioLevel * 0.4f + lvl * 0.6f;
             spk.write((uint8_t*)buf, samples * sizeof(int16_t));
         } else {
+            spkAudioLevel *= 0.5f;
             const bool timedOut = (int32_t)(millis() - lastSpkRxMs) > (int32_t)kSpkTailMs;
             if (spkEndFlag || timedOut) {
                 for (int i = 0; i < 6; i++) spk.write((uint8_t*)zeros, sizeof(zeros));
@@ -370,6 +382,10 @@ static void micTask(void*) {
         wasListeningWake = false;
 
         if (micStreaming && mainLinked) {
+            float mLvl = (rms - noiseFloorRms) / 3500.0f;
+            if (mLvl < 0.0f) mLvl = 0.0f;
+            if (mLvl > 1.0f) mLvl = 1.0f;
+            micAudioLevel = micAudioLevel * 0.35f + mLvl * 0.65f;
             // ถ้าอยู่ในโหมดคำปลุก ให้ตรวจ VAD เพื่อรู้ว่าผู้ใช้หยุดพูดแล้วหรือยัง
             if (wakeModeActive) {
                 uint32_t now = millis();
@@ -468,8 +484,44 @@ static void pollUdp() {
     }
 }
 
+static void updateOledDisplay() {
+    if (!oled.ready()) return;
+    const uint32_t now = millis();
+    const bool wifiUp = (WiFi.status() == WL_CONNECTED);
+
+    if (errorUntilMs && (int32_t)(now - errorUntilMs) < 0) {
+        oled.render(OledMode::Error, 0.0f, wifiUp, mainLinked);
+        return;
+    }
+
+    switch (curState) {
+        case State::SetupAp:
+            oled.render(OledMode::SetupAp, 0.0f, false, false);
+            break;
+        case State::ConnectingWifi:
+            oled.render(OledMode::ConnectingWifi, 0.0f, false, false, cfg.ssid);
+            break;
+        case State::SearchingMain: {
+            String ipStr = WiFi.localIP().toString();
+            oled.render(OledMode::SearchingMain, 0.0f, wifiUp, false, ipStr.c_str());
+            break;
+        }
+        case State::TalkingPtt:
+        case State::TalkingWake:
+            oled.render(OledMode::Listening, micAudioLevel, wifiUp, mainLinked);
+            break;
+        case State::Speaking:
+            oled.render(OledMode::Speaking, spkAudioLevel, wifiUp, mainLinked);
+            break;
+        case State::Idle:
+        default:
+            oled.render(OledMode::IdleClock, 0.0f, wifiUp, mainLinked);
+            break;
+    }
+}
+
 static void printStatus() {
-    Serial.println("--- JAVIT Satellite v0.4.2 (Web UI + Wake Word + PTT) ---");
+    Serial.println("--- JAVIT Satellite v0.5.0 (OLED + Web UI + Wake Word + PTT) ---");
     Serial.printf("Wi-Fi SSID : %s (%s)\n", cfg.ssid[0] ? cfg.ssid : "(ยังไม่ตั้ง)",
                   WiFi.status() == WL_CONNECTED ? WiFi.localIP().toString().c_str() : "ไม่ได้เชื่อมต่อ");
     Serial.printf("Host config: %s\n", cfg.host[0] ? cfg.host : "(ค้นหาอัตโนมัติ)");
@@ -481,6 +533,8 @@ static void printStatus() {
     Serial.printf("Shared key : %s | Volume: %u%% | Noise floor: %.0f\n",
                   cfg.key[0] ? "(ตั้งแล้ว)" : "(ไม่ได้ตั้ง)", cfg.volume, noiseFloorRms);
     Serial.printf("Packets    : MIC tx=%lu, SPK rx=%lu\n", (unsigned long)statMicTx, (unsigned long)statSpkRx);
+    if (oled.ready()) Serial.printf("OLED 0.96\" : เชื่อมต่อแล้ว (I2C 0x%02X, SDA=GP%d, SCL=GP%d)\n", oled.address(), PIN_OLED_SDA, PIN_OLED_SCL);
+    else Serial.printf("OLED 0.96\" : ไม่พบจอ (ทำงานโหมดไม่มีจอได้ปกติ; ต่อเพิ่มได้ที่ SDA=GP%d, SCL=GP%d)\n", PIN_OLED_SDA, PIN_OLED_SCL);
     Serial.println("คำสั่ง: set wifi <ssid> <pass> | set ssid <ssid> | set pass <pass> | set host <ip|auto>");
     Serial.println("        set wake <hiesp|jarvis|alexa|off> | set wakethresh <0.40-0.90> | set key <secret|clear> | set vol <0-100> | status | reboot");
 }
@@ -647,7 +701,8 @@ static void setupWebServer() {
         j += "\"key\":\"" + jsonEsc(cfg.key) + "\",";
         j += "\"detections\":" + String((unsigned long)wakeWord.detections()) + ",";
         j += "\"mic_tx\":" + String((unsigned long)statMicTx) + ",";
-        j += "\"spk_rx\":" + String((unsigned long)statSpkRx);
+        j += "\"spk_rx\":" + String((unsigned long)statSpkRx) + ",";
+        j += "\"oled\":" + String(oled.ready() ? "true" : "false");
         j += "}";
         webServer.send(200, "application/json; charset=utf-8", j);
     });
@@ -762,9 +817,17 @@ void setup() {
     digitalWrite(PIN_SPK_SD, LOW);
     setLed(40, 15, 0);
 
-    Serial.println("\n=== JAVIT Satellite v0.4.2 (Web UI + Wake Word + PTT) ===");
+    Serial.println("\n=== JAVIT Satellite v0.5.0 (OLED + Web UI + Wake Word + PTT) ===");
     Serial.printf("PSRAM: %u bytes, Free Internal: %u bytes\n",
                   (unsigned)ESP.getPsramSize(), (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
+
+    if (oled.begin(PIN_OLED_SDA, PIN_OLED_SCL)) {
+        Serial.printf("[OLED] พบจอ SSD1306 0.96\" ที่ 0x%02X (SDA=GP%d, SCL=GP%d)\n",
+                      oled.address(), PIN_OLED_SDA, PIN_OLED_SCL);
+    } else {
+        Serial.printf("[OLED] ไม่พบจอ SSD1306 (ทำงานต่อแบบไม่มีจอปกติ; ขา SDA=GP%d, SCL=GP%d)\n",
+                      PIN_OLED_SDA, PIN_OLED_SCL);
+    }
 
     loadConfig();
     udpMtx = xSemaphoreCreateMutex();
@@ -846,6 +909,7 @@ void loop() {
     if (apMode) {
         curState = State::SetupAp;
         updateLed();
+        updateOledDisplay();
         delay(5);
         return;
     }
@@ -860,6 +924,10 @@ void loop() {
         if (!mdnsStarted && MDNS.begin("javit-sat")) {
             mdnsStarted = true;
             MDNS.addService("http", "tcp", 80);
+        }
+        if (!ntpStarted) {
+            ntpStarted = true;
+            configTime(7 * 3600, 0, "pool.ntp.org", "time.google.com", "time.nist.gov");
         }
         lastHelloMs = 0;
     } else if (!wifiUp && wasWifiUp) {
@@ -879,6 +947,7 @@ void loop() {
         }
         curState = State::ConnectingWifi;
         updateLed();
+        updateOledDisplay();
         delay(10);
         return;
     }
@@ -903,6 +972,7 @@ void loop() {
         }
         curState = State::SearchingMain;
         updateLed();
+        updateOledDisplay();
         delay(10);
         return;
     }
@@ -975,5 +1045,6 @@ void loop() {
     }
 
     updateLed();
+    updateOledDisplay();
     delay(5);
 }

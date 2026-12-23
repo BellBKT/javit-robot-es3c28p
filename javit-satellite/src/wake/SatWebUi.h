@@ -44,13 +44,14 @@ static const char kWebUiHtml[] PROGMEM = R"HTML(<!DOCTYPE html>
 </style>
 </head>
 <body>
-<h1>JAVIT Satellite <span class="badge">v0.4.2</span></h1>
+<h1>JAVIT Satellite <span class="badge">v0.5.0 OLED</span></h1>
 
 <div class="card">
   <h2>สถานะการทำงาน</h2>
   <div class="row"><span>Wi-Fi</span><span id="st_wifi">-</span></div>
   <div class="row"><span>บอร์ดหลัก (ES3C28P)</span><span id="st_main">-</span></div>
   <div class="row"><span>คำปลุก</span><span id="st_wake">-</span></div>
+  <div class="row"><span>จอ OLED 0.96"</span><span id="st_oled">-</span></div>
   <div class="row"><span>แพ็กเก็ตเสียง</span><span id="st_pkt" class="muted">-</span></div>
 </div>
 
@@ -105,6 +106,7 @@ async function loadStatus(){
     document.getElementById('st_wifi').innerHTML=wDot;
     document.getElementById('st_main').innerHTML=d.main?'<span class="dot ok"></span>'+d.main_ip:'<span class="dot"></span>ยังไม่พบ';
     document.getElementById('st_wake').textContent=d.wake_label+' ('+d.detections+' ครั้ง)';
+    document.getElementById('st_oled').innerHTML=d.oled?'<span class="dot ok"></span>เชื่อมต่อแล้ว':'<span class="muted">ไม่ได้ต่อ (GP11/GP12)</span>';
     document.getElementById('st_pkt').textContent='MIC '+d.mic_tx+' / SPK '+d.spk_rx;
     if(!loaded){
       loaded=true;
