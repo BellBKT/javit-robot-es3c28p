@@ -2,7 +2,9 @@ package com.javit.companion
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -59,6 +61,12 @@ import com.javit.companion.viewmodel.JavitViewModel
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // เปิดหน้าจอค้างไว้เมื่อวางเป็นจอเสริม + รองรับการแสดงผลเมื่อปลุกจากจอล็อค
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            setShowWhenLocked(true)
+            setTurnScreenOn(true)
+        }
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFF38BDF8))) {
                 JavitCompanionApp()
@@ -264,20 +272,21 @@ private fun HomeScreen(status: ConnectionStatus, state: DeviceState, vm: JavitVi
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        // หน้าต่างแสดงผลตัวละคร JAVIT 3D (65–70% ของจอ) พร้อมพื้นหลัง JARVIS / Stark HUD
+        // หน้าต่างแสดงผลตัวละคร JAVIT 3D (65–70% ของจอ) + วงแหวน JARVIS / Arc Reactor HUD ซ้อนทับด้านบนให้เห็นชัดเจน 100%
         Card(
             modifier = Modifier.fillMaxWidth().weight(0.68f),
             shape = RoundedCornerShape(20.dp),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF020814))
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF0A2040))
         ) {
             Box(Modifier.fillMaxSize()) {
-                StarkHudBackdrop(
-                    animState = activeAnim,
-                    modifier = Modifier.fillMaxSize()
-                )
                 FilamentAvatarView(
                     targetState = activeAnim,
                     modelReloadKey = reloadKey,
+                    modifier = Modifier.fillMaxSize()
+                )
+                // วาดวงแหวนโฮโลแกรม JARVIS HUD ทับด้านบน (ไม่บังการแตะหมุนหุ่น เพราะ Canvas ไม่มี pointerInput)
+                StarkHudOverlay(
+                    animState = activeAnim,
                     modifier = Modifier.fillMaxSize()
                 )
                 Surface(
@@ -299,9 +308,9 @@ private fun HomeScreen(status: ConnectionStatus, state: DeviceState, vm: JavitVi
                     ) { Text("กลับอัตโนมัติ", fontSize = 11.sp, color = Color(0xFF38BDF8)) }
                 }
                 Text(
-                    "J.A.V.I.T // MARK-S3",
+                    "J.A.V.I.T // MARK-S3 HUD",
                     fontSize = 10.sp,
-                    color = Color(0x8838BDF8),
+                    color = Color(0xAA7DD3FC),
                     modifier = Modifier.align(Alignment.BottomEnd).padding(10.dp)
                 )
             }
@@ -359,9 +368,9 @@ private fun HomeScreen(status: ConnectionStatus, state: DeviceState, vm: JavitVi
     }
 }
 
-/** พื้นหลังโฮโลแกรมแนว Stark Industries / JARVIS (วงแหวน Arc Reactor หมุนช้า ๆ + ตาราง HUD) */
+/** ลวดลายวงแหวนโฮโลแกรมแนว Iron Man / JARVIS HUD (วาดทับบน 3D โดยเว้นตรงกลางให้หุ่นเด่นชัด) */
 @Composable
-private fun StarkHudBackdrop(animState: AvatarAnimState, modifier: Modifier = Modifier) {
+private fun StarkHudOverlay(animState: AvatarAnimState, modifier: Modifier = Modifier) {
     val hudColor = when (animState) {
         AvatarAnimState.LISTENING -> Color(0xFF22D3EE)
         AvatarAnimState.THINKING -> Color(0xFFF59E0B)
@@ -375,12 +384,12 @@ private fun StarkHudBackdrop(animState: AvatarAnimState, modifier: Modifier = Mo
     val infinite = rememberInfiniteTransition(label = "stark_hud")
     val rotCw by infinite.animateFloat(
         initialValue = 0f, targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(24000, easing = LinearEasing), RepeatMode.Restart),
+        animationSpec = infiniteRepeatable(tween(22000, easing = LinearEasing), RepeatMode.Restart),
         label = "cw"
     )
     val rotCcw by infinite.animateFloat(
         initialValue = 360f, targetValue = 0f,
-        animationSpec = infiniteRepeatable(tween(16000, easing = LinearEasing), RepeatMode.Restart),
+        animationSpec = infiniteRepeatable(tween(14000, easing = LinearEasing), RepeatMode.Restart),
         label = "ccw"
     )
 
@@ -390,49 +399,26 @@ private fun StarkHudBackdrop(animState: AvatarAnimState, modifier: Modifier = Mo
         val center = Offset(w * 0.5f, h * 0.48f)
         val minDim = minOf(w, h)
 
-        // 1. พื้นหลังไล่สีเข้มแนวห้องแล็บ Stark + แสงเรืองตรงกลาง
-        drawRect(
-            brush = Brush.radialGradient(
-                colors = listOf(hudColor.copy(alpha = 0.22f), Color(0xFF06162B), Color(0xFF020712)),
-                center = center,
-                radius = maxOf(w, h) * 0.72f
-            )
-        )
-
-        // 2. เส้นตารางโฮโลแกรมบาง ๆ
-        val gridStep = 44f
-        val gridColor = hudColor.copy(alpha = 0.06f)
-        var gx = gridStep
-        while (gx < w) {
-            drawLine(gridColor, Offset(gx, 0f), Offset(gx, h), strokeWidth = 1f)
-            gx += gridStep
-        }
-        var gy = gridStep
-        while (gy < h) {
-            drawLine(gridColor, Offset(0f, gy), Offset(w, gy), strokeWidth = 1f)
-            gy += gridStep
-        }
-
-        // 3. วงแหวน Arc Reactor / JARVIS HUD ชั้นนอก (หมุนตามเข็ม)
-        val rOuter = minDim * 0.43f
+        // 1. วงแหวน Arc Reactor / JARVIS HUD ชั้นนอกสุด (หมุนตามเข็ม)
+        val rOuter = minDim * 0.46f
         rotate(rotCw, pivot = center) {
             for (deg in 0 until 360 step 90) {
                 drawArc(
-                    color = hudColor.copy(alpha = 0.32f),
+                    color = hudColor.copy(alpha = 0.50f),
                     startAngle = deg + 8f,
-                    sweepAngle = 56f,
+                    sweepAngle = 58f,
                     useCenter = false,
                     topLeft = Offset(center.x - rOuter, center.y - rOuter),
                     size = Size(rOuter * 2, rOuter * 2),
-                    style = Stroke(width = 3.5f, cap = StrokeCap.Round)
+                    style = Stroke(width = 4f, cap = StrokeCap.Round)
                 )
             }
-            for (deg in 0 until 360 step 15) {
+            for (deg in 0 until 360 step 12) {
                 val rad = Math.toRadians(deg.toDouble())
-                val inner = rOuter - 10f
+                val inner = rOuter - 12f
                 val outer = rOuter - 2f
                 drawLine(
-                    color = hudColor.copy(alpha = 0.25f),
+                    color = hudColor.copy(alpha = 0.35f),
                     start = Offset(center.x + (inner * kotlin.math.cos(rad)).toFloat(), center.y + (inner * kotlin.math.sin(rad)).toFloat()),
                     end = Offset(center.x + (outer * kotlin.math.cos(rad)).toFloat(), center.y + (outer * kotlin.math.sin(rad)).toFloat()),
                     strokeWidth = 2f
@@ -440,14 +426,14 @@ private fun StarkHudBackdrop(animState: AvatarAnimState, modifier: Modifier = Mo
             }
         }
 
-        // 4. วงแหวนชั้นกลาง (หมุนทวนเข็ม)
-        val rMid = minDim * 0.32f
+        // 2. วงแหวนชั้นกลางแบบเส้นประเรืองแสง (หมุนทวนเข็ม)
+        val rMid = minDim * 0.37f
         rotate(rotCcw, pivot = center) {
-            for (deg in 0 until 360 step 60) {
+            for (deg in 0 until 360 step 45) {
                 drawArc(
-                    color = hudColor.copy(alpha = 0.42f),
-                    startAngle = deg + 6f,
-                    sweepAngle = 36f,
+                    color = hudColor.copy(alpha = 0.38f),
+                    startAngle = deg + 5f,
+                    sweepAngle = 24f,
                     useCenter = false,
                     topLeft = Offset(center.x - rMid, center.y - rMid),
                     size = Size(rMid * 2, rMid * 2),
@@ -456,36 +442,33 @@ private fun StarkHudBackdrop(animState: AvatarAnimState, modifier: Modifier = Mo
             }
         }
 
-        // 5. แท่นแสงโฮโลแกรมใต้เท้าหุ่น
-        val padY = h * 0.87f
+        // 3. แท่นวงแหวนโฮโลแกรมใต้เท้าหุ่น
+        val padY = h * 0.88f
         drawOval(
-            brush = Brush.radialGradient(
-                colors = listOf(hudColor.copy(alpha = 0.35f), Color.Transparent),
-                center = Offset(w * 0.5f, padY),
-                radius = w * 0.36f
-            ),
-            topLeft = Offset(w * 0.14f, padY - 26f),
-            size = Size(w * 0.72f, 52f)
+            color = hudColor.copy(alpha = 0.55f),
+            topLeft = Offset(w * 0.18f, padY - 14f),
+            size = Size(w * 0.64f, 28f),
+            style = Stroke(width = 2.5f)
         )
         drawOval(
-            color = hudColor.copy(alpha = 0.45f),
-            topLeft = Offset(w * 0.22f, padY - 14f),
-            size = Size(w * 0.56f, 28f),
-            style = Stroke(width = 2f)
+            color = hudColor.copy(alpha = 0.25f),
+            topLeft = Offset(w * 0.26f, padY - 8f),
+            size = Size(w * 0.48f, 16f),
+            style = Stroke(width = 1.5f)
         )
 
-        // 6. กรอบมุม HUD 4 มุม
-        val m = 14f
-        val arm = 22f
-        val cCol = hudColor.copy(alpha = 0.55f)
-        drawLine(cCol, Offset(m, m), Offset(m + arm, m), 2.5f)
-        drawLine(cCol, Offset(m, m), Offset(m, m + arm), 2.5f)
-        drawLine(cCol, Offset(w - m, m), Offset(w - m - arm, m), 2.5f)
-        drawLine(cCol, Offset(w - m, m), Offset(w - m, m + arm), 2.5f)
-        drawLine(cCol, Offset(m, h - m), Offset(m + arm, h - m), 2.5f)
-        drawLine(cCol, Offset(m, h - m), Offset(m, h - m - arm), 2.5f)
-        drawLine(cCol, Offset(w - m, h - m), Offset(w - m - arm, h - m), 2.5f)
-        drawLine(cCol, Offset(w - m, h - m), Offset(w - m, h - m - arm), 2.5f)
+        // 4. กรอบมุม HUD 4 มุม (สีฟ้า Cyan + จุดทอง Stark)
+        val m = 12f
+        val arm = 26f
+        val cCol = hudColor.copy(alpha = 0.72f)
+        drawLine(cCol, Offset(m, m), Offset(m + arm, m), 3f)
+        drawLine(cCol, Offset(m, m), Offset(m, m + arm), 3f)
+        drawLine(cCol, Offset(w - m, m), Offset(w - m - arm, m), 3f)
+        drawLine(cCol, Offset(w - m, m), Offset(w - m, m + arm), 3f)
+        drawLine(cCol, Offset(m, h - m), Offset(m + arm, h - m), 3f)
+        drawLine(cCol, Offset(m, h - m), Offset(m, h - m - arm), 3f)
+        drawLine(cCol, Offset(w - m, h - m), Offset(w - m - arm, h - m), 3f)
+        drawLine(cCol, Offset(w - m, h - m), Offset(w - m, h - m - arm), 3f)
     }
 }
 
