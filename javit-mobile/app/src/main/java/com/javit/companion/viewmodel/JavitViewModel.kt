@@ -18,6 +18,7 @@ import com.javit.companion.data.model.ConnectionStatus
 import com.javit.companion.data.model.DiscoveredBoard
 import com.javit.companion.data.net.JavitDiscovery
 import com.javit.companion.data.net.JavitTcpClient
+import com.javit.companion.service.JavitBackgroundService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -126,6 +127,9 @@ class JavitViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun onMobileWakeTriggered() {
         viewModelScope.launch {
+            // ปลุกหน้าจอมือถือและเด้งเปิดหน้าแรกของแอป (Iron Man 3D) ขึ้นมาเหนือจอล็อคทันที!
+            JavitBackgroundService.wakeScreenAndOpenApp(getApplication())
+
             // ส่งเสียงติ๊งสั้น ๆ ยืนยันว่าได้ยินคำปลุก
             try {
                 val tg = ToneGenerator(AudioManager.STREAM_MUSIC, 80)
@@ -147,8 +151,14 @@ class JavitViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setMobileWakeEnabled(enabled: Boolean) {
         _wakeEnabled.value = enabled
-        if (enabled && !audioEngine.active.value && _host.value.isNotBlank()) {
-            audioEngine.start(_host.value, _secretKey.value)
+        val app = getApplication<Application>()
+        if (enabled) {
+            JavitBackgroundService.start(app)
+            if (!audioEngine.active.value && _host.value.isNotBlank()) {
+                audioEngine.start(_host.value, _secretKey.value)
+            }
+        } else {
+            JavitBackgroundService.stop(app)
         }
         wakeListener.setEnabled(enabled)
     }
@@ -242,6 +252,7 @@ class JavitViewModel(application: Application) : AndroidViewModel(application) {
     fun setVolume(vol: Int) = client.sendCmd("volume", vol.coerceIn(0, 100))
 
     override fun onCleared() {
+        JavitBackgroundService.stop(getApplication())
         wakeListener.destroy()
         audioEngine.stop()
         client.disconnect()
