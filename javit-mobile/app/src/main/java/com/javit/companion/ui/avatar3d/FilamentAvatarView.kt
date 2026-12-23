@@ -23,11 +23,14 @@ import java.nio.ByteBuffer
 fun FilamentAvatarView(
     targetState: AvatarAnimState,
     modelReloadKey: Int,
+    active: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val latestState by rememberUpdatedState(targetState)
+    val isActive by rememberUpdatedState(active)
     val controllerRef = remember { mutableStateOf<AvatarAnimationController?>(null) }
     val viewerRef = remember { mutableStateOf<ModelViewer?>(null) }
+    val texRef = remember { mutableStateOf<TextureView?>(null) }
 
     LaunchedEffect(targetState, controllerRef.value) {
         controllerRef.value?.setState(targetState)
@@ -39,13 +42,23 @@ fun FilamentAvatarView(
         val frameCallback = object : Choreographer.FrameCallback {
             override fun doFrame(frameTimeNanos: Long) {
                 choreographer.postFrameCallback(this)
+                if (!isActive) {
+                    lastFrameNs = 0L
+                    return
+                }
                 val mv = viewerRef.value ?: return
+                val tv = texRef.value ?: return
+                if (!tv.isAvailable) return
                 if (lastFrameNs == 0L) lastFrameNs = frameTimeNanos
                 val dt = (frameTimeNanos - lastFrameNs) / 1_000_000_000f
                 lastFrameNs = frameTimeNanos
-                controllerRef.value?.setState(latestState)
-                controllerRef.value?.tick(dt)
-                mv.render(frameTimeNanos)
+                try {
+                    controllerRef.value?.setState(latestState)
+                    controllerRef.value?.tick(dt)
+                    mv.render(frameTimeNanos)
+                } catch (_: Throwable) {
+                    // กัน native Filament crash เมื่อ Surface เปลี่ยนสถานะ
+                }
             }
         }
         choreographer.postFrameCallback(frameCallback)
@@ -59,6 +72,7 @@ fun FilamentAvatarView(
         factory = { ctx ->
             Utils.init()
             TextureView(ctx).apply {
+                texRef.value = this
                 isOpaque = false
                 val mv = ModelViewer(this)
                 viewerRef.value = mv
