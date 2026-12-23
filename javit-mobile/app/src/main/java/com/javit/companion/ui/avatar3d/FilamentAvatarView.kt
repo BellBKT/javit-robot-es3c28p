@@ -126,7 +126,8 @@ fun FilamentAvatarView(
 private fun loadGlbModel(context: Context, mv: ModelViewer): AvatarAnimationController? {
     return try {
         val customFile = File(context.filesDir, "custom_avatar.glb")
-        val bytes = if (customFile.exists() && customFile.length() > 64) {
+        val isCustom = customFile.exists() && customFile.length() > 64
+        val bytes = if (isCustom) {
             customFile.readBytes()
         } else {
             context.assets.open("models/javit_avatar.glb").use { it.readBytes() }
@@ -137,7 +138,26 @@ private fun loadGlbModel(context: Context, mv: ModelViewer): AvatarAnimationCont
         }
         mv.destroyModel()
         mv.loadModelGlb(buffer)
-        mv.transformToUnitCube()
+
+        if (isCustom) {
+            mv.transformToUnitCube()
+        } else {
+            // จัดตำแหน่งโมเดล 1.72m ให้ยืนตรงหันหน้าเข้ากล้องเต็มตัวที่จุดหมุน (0, 0, -4)
+            // (ไม่ใช้ transformToUnitCube เพราะ skinned Mixamo bbox ก่อนเล่นอนิเมชันทำให้สเกลเพี้ยน)
+            val asset = mv.asset
+            if (asset != null) {
+                val tm = mv.engine.transformManager
+                val rootInst = tm.getInstance(asset.root)
+                val s = 1.55f
+                val m = floatArrayOf(
+                    s,    0f,   0f,   0f,
+                    0f,   s,    0f,   0f,
+                    0f,   0f,   s,    0f,
+                    0f,  -1.35f, -4.0f, 1f
+                )
+                tm.setTransform(rootInst, m)
+            }
+        }
         mv.animator?.let { AvatarAnimationController(it) }
     } catch (_: Exception) {
         null
