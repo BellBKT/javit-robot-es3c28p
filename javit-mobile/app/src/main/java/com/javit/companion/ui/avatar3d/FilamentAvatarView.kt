@@ -71,14 +71,23 @@ fun FilamentAvatarView(
                     .color(0.06f, 0.09f, 0.16f, 1.0f)
                     .build(engine)
 
-                val lightEntity = com.google.android.filament.EntityManager.get().create()
+                val keyLight = com.google.android.filament.EntityManager.get().create()
                 LightManager.Builder(LightManager.Type.DIRECTIONAL)
                     .color(1.0f, 0.98f, 0.95f)
                     .intensity(110_000.0f)
-                    .direction(-0.4f, -0.7f, -0.6f)
+                    .direction(-0.35f, -0.5f, -0.8f)
                     .castShadows(false)
-                    .build(engine, lightEntity)
-                mv.scene.addEntity(lightEntity)
+                    .build(engine, keyLight)
+                mv.scene.addEntity(keyLight)
+
+                val fillLight = com.google.android.filament.EntityManager.get().create()
+                LightManager.Builder(LightManager.Type.DIRECTIONAL)
+                    .color(0.75f, 0.88f, 1.0f)
+                    .intensity(55_000.0f)
+                    .direction(0.6f, 0.2f, -0.7f)
+                    .castShadows(false)
+                    .build(engine, fillLight)
+                mv.scene.addEntity(fillLight)
 
                 loadGlbModel(ctx, mv)?.let { controllerRef.value = it }
             }
