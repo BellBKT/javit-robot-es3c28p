@@ -2,20 +2,24 @@ package com.javit.companion.viewmodel
 
 import android.app.Application
 import android.content.Context
+import android.net.Uri
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.javit.companion.data.audio.JavitAudioEngine
+import com.javit.companion.data.local.ChatHistoryStore
 import com.javit.companion.data.model.ChatMessage
 import com.javit.companion.data.model.DiscoveredBoard
 import com.javit.companion.data.net.JavitDiscovery
 import com.javit.companion.data.net.JavitTcpClient
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import java.io.File
 
 private val Context.dataStore by preferencesDataStore(name = "javit_prefs")
 
@@ -25,6 +29,7 @@ class JavitViewModel(application: Application) : AndroidViewModel(application) {
 
     private val client = JavitTcpClient(viewModelScope)
     private val audioEngine = JavitAudioEngine(viewModelScope)
+    private val historyStore = ChatHistoryStore(application)
 
     val connectionStatus = client.status
     val deviceState = client.deviceState
@@ -33,6 +38,12 @@ class JavitViewModel(application: Application) : AndroidViewModel(application) {
     val mobileSpeaking = audioEngine.speaking
     val micTxPackets = audioEngine.micTxPackets
     val spkRxPackets = audioEngine.spkRxPackets
+
+    private val _modelReloadKey = MutableStateFlow(0)
+    val modelReloadKey = _modelReloadKey.asStateFlow()
+
+    private val _usingCustomModel = MutableStateFlow(File(application.filesDir, "custom_avatar.glb").exists())
+    val usingCustomModel = _usingCustomModel.asStateFlow()
 
     private val _host = MutableStateFlow("")
     val host = _host.asStateFlow()
@@ -50,6 +61,10 @@ class JavitViewModel(application: Application) : AndroidViewModel(application) {
     val messages = _messages.asStateFlow()
 
     init {
+        viewModelScope.launch(Dispatchers.IO) {
+            val cached = historyStore.load()
+            if (cached.isNotEmpty()) _messages.value = cached
+        }
         viewModelScope.launch {
             val prefs = getApplication<Application>().dataStore.data.first()
             val savedHost = prefs[keyHost] ?: ""
@@ -66,8 +81,15 @@ class JavitViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             client.chatEvents.collect { incoming ->
                 val list = _messages.value.toMutableList()
-                // รวม chunk ต่อเนื่องของ role เดียวกันถ้าไม่ใช่ประวัติย้อนหลัง
-                if (!incoming.isHistory && list.isNotEmpty() && list.last().role == incoming.role &&
+                // กรองข้อความซ้ำเวลาซิงก์ประวัติย้อนหลังจาก ESP32
+                if (incoming.isHistory) {
+                    val dup = list.any {
+                        it.role == incoming.role && it.text == incoming.text &&
+                            kotlin.math.abs(it.timestampSec - incoming.timestampSec) <= 5
+                    }
+                    if (dup) return@collect
+                    list.add(incoming)
+                } else if (list.isNotEmpty() && list.last().role == incoming.role &&
                     (incoming.timestampSec - list.last().timestampSec) <= 3
                 ) {
                     val last = list.removeAt(list.lastIndex)
@@ -75,8 +97,9 @@ class JavitViewModel(application: Application) : AndroidViewModel(application) {
                 } else {
                     list.add(incoming)
                 }
-                if (list.size > 200) list.subList(0, list.size - 200).clear()
+                if (list.size > 250) list.subList(0, list.size - 250).clear()
                 _messages.value = list
+                viewModelScope.launch(Dispatchers.IO) { historyStore.save(list) }
             }
         }
     }
@@ -100,8 +123,35 @@ class JavitViewModel(application: Application) : AndroidViewModel(application) {
                 it[keySecret] = cleanKey
             }
         }
-        _messages.value = emptyList()
         client.connect(cleanIp, 47820, cleanKey)
+    }
+
+    fun importCustomGlb(uri: Uri) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val app = getApplication<Application>()
+                val dst = File(app.filesDir, "custom_avatar.glb")
+                app.contentResolver.openInputStream(uri)?.use { input ->
+                    dst.outputStream().use { output -> input.copyTo(output) }
+                }
+                _usingCustomModel.value = dst.exists()
+                _modelReloadKey.value = _modelReloadKey.value + 1
+            } catch (_: Exception) {}
+        }
+    }
+
+    fun resetDefaultGlb() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val dst = File(getApplication<Application>().filesDir, "custom_avatar.glb")
+            if (dst.exists()) dst.delete()
+            _usingCustomModel.value = false
+            _modelReloadKey.value = _modelReloadKey.value + 1
+        }
+    }
+
+    fun clearLocalHistory() {
+        _messages.value = emptyList()
+        viewModelScope.launch(Dispatchers.IO) { historyStore.clear() }
     }
 
     fun disconnect() {
@@ -125,7 +175,9 @@ class JavitViewModel(application: Application) : AndroidViewModel(application) {
     fun sendMessage(text: String) {
         val clean = text.trim()
         if (clean.isBlank()) return
-        _messages.value = _messages.value + ChatMessage(role = 'u', text = clean)
+        val updated = _messages.value + ChatMessage(role = 'u', text = clean)
+        _messages.value = updated
+        viewModelScope.launch(Dispatchers.IO) { historyStore.save(updated) }
         client.sendAsk(clean)
     }
 
