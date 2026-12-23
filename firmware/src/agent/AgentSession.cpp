@@ -1130,7 +1130,7 @@ void AgentController::onInterrupted() {
 
 void AgentController::onGenerationComplete() {
     _audio->flushPlayback();
-    if (_satReplyRoute) gSatellite.sendCtrl(satproto::CTRL_SPEAK_END);
+    if (_satReplyRoute && _webPending == 0 && !_awaitToolAnswer) gSatellite.sendCtrl(satproto::CTRL_SPEAK_END);
     if (liveActive()) return;  // T212
     _speechPacer.endReply(_voiceBytes);  // T210: all its audio and words are in - place the words by measure
     if (_speechPacer.pending()) Serial.printf("[Chat] words follow the voice: %lu B/char\n", (unsigned long)_speechPacer.bytesPerChar());
@@ -1148,7 +1148,9 @@ void AgentController::onTurnComplete() {
     Serial.printf("[Chat] turn complete (tokens/min %lu)%s\n", (unsigned long)tokensPerMinute(),
                   reasoning ? " - still reasoning" : "");
     _reasoningAt = reasoning ? millis() : 0;
-    if (_satReplyRoute && !reasoning) {
+    // ถ้ายังมีเครื่องมือ (เช่น สภาพอากาศ/ค้นเว็บ) กำลังดึงข้อมูลหรือรอตอบผลเครื่องมือ ห้ามปิด _satReplyRoute
+    // เพื่อให้คำตอบรอบที่ 2 (ผลสภาพอากาศ) ยังส่งเสียงกลับมาออกลำโพงมือถือ/บอร์ดลูกด้วย!
+    if (_satReplyRoute && !reasoning && _webPending == 0 && !_awaitToolAnswer) {
         gSatellite.sendCtrl(satproto::CTRL_SPEAK_END);
         _satReplyRoute = false;
     }

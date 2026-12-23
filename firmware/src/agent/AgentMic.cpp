@@ -79,6 +79,7 @@ void AgentController::drainPreroll() {
 }
 
 void AgentController::beginUtterance(uint32_t now, float level, bool followUp) {
+    _satReplyRoute = false;  // ผู้ใช้พูดใส่ไมค์บอร์ดหลักเอง -> ให้คำตอบออกลำโพงบอร์ดหลัก
     _uttStart = now;
     _uttChunks = 0;
     _uttVoiced = 0;
