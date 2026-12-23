@@ -94,6 +94,7 @@
 #include "util/Utf8.h"
 #include "phone/PhoneLink.h"
 #include "satellite/SatelliteLink.h"
+#include "companion/CompanionLink.h"
 
 #if defined(BOARD_WATCHER)
 static LGFX_WATCHER lcd;
@@ -2009,6 +2010,7 @@ static void handleConsoleLine(String line) {
 #endif
         Serial.println("phone app (wiki 18): phone (PHONEINFO <json>) | phone {json} (from the app) | phone nav <place> | phone stop | phone unpair");
         Serial.println("satellite: sat (SATINFO <json>) | sat key <secret|clear> | sat both <on|off>");
+        Serial.println("companion: comp (COMPINFO <json>) | comp key <secret|clear>");
         Serial.println("tuya [set <access_id> <access_secret> [sg|us|us-e|eu|eu-w|in|cn] | clear] (T254: Smart Life keys for smart_home, TUYA <json>)");
     } else if (cmd == "tuya") {  // T254 (the P4's T253): the Tuya Cloud keys of smart_home (the secret is sealed, never printed back)
         JsonDocument d(JsonPsramAllocator::instance());
@@ -2158,6 +2160,16 @@ static void handleConsoleLine(String line) {
         }
         gSatellite.describe(d.to<JsonObject>());
         printTagged("SATINFO", d);
+    } else if (cmd == "comp") {
+        JsonDocument d;
+        if (rest.startsWith("key ")) {
+            String k = rest.substring(4);
+            k.trim();
+            if (k == "clear" || k == "none") gCompanion.clearKey();
+            else gCompanion.setKey(k.c_str());
+        }
+        gCompanion.describe(d.to<JsonObject>());
+        printTagged("COMPINFO", d);
     } else if (cmd == "mem") {
         printMemory();
     } else if (cmd == "ota") {  // firmware update from GitHub Releases (see system/OtaUpdater.h)
@@ -3318,6 +3330,7 @@ void setup() {
     gMusic.begin(storage.kind() == StorageKind::SdCard ? "/sdcard/music" : "");  // MP3 songs (T122)
     gPhone.begin();  // before the agent: a paired phone declares the `navigate` tool (wiki 18)
     gSatellite.begin();
+    gCompanion.begin();
     agent.begin(&audio, &gFace, &storage);
     setupAssistantHooks();  // T248: the assistant's `screen` / `settings` tools
 #if defined(BOARD_SP154) || defined(KEY_SETTINGS_WINDOW)
