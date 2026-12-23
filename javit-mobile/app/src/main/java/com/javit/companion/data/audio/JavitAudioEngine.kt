@@ -42,6 +42,7 @@ class JavitAudioEngine(private val scope: CoroutineScope) {
         private const val SPK_RATE = 24000
         private const val MIC_FRAME_SAMPLES = 320   // 20 ms
         private const val MIC_FRAME_BYTES = MIC_FRAME_SAMPLES * 2
+        private const val SPK_PREBUF_BYTES = 5760   // ~120 ms jitter buffer @ 24 kHz 16-bit (กันเสียงกระตุก)
         private const val HEADER_LEN = 8
         private const val TAG_LEN = 8
 
@@ -89,6 +90,11 @@ class JavitAudioEngine(private val scope: CoroutineScope) {
     private val rxCount = AtomicLong(0)
     private val sendLock = Any()
 
+    // Jitter Buffer สำหรับพักเสียงตอบ 120 ms ก่อนเริ่มเล่น (แก้เสียงกระตุกจาก Wi-Fi)
+    private val spkPrebuf = ArrayList<ByteArray>(8)
+    private var spkPrebufBytes = 0
+    private var spkBuffering = true
+
     /** เปิดโหมดเสียงมือถือ (Handover -> Mobile Mode) */
     fun start(host: String, key: String = "") {
         stop()
@@ -132,7 +138,7 @@ class JavitAudioEngine(private val scope: CoroutineScope) {
                             .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
                             .build()
                     )
-                    .setBufferSizeInBytes(maxOf(minBuf * 2, 16384))
+                    .setBufferSizeInBytes(maxOf(minBuf * 4, 32768))
                     .setTransferMode(AudioTrack.MODE_STREAM)
                     .build()
                 if (track.state == AudioTrack.STATE_INITIALIZED) {
@@ -205,6 +211,9 @@ class JavitAudioEngine(private val scope: CoroutineScope) {
 
         val wasSpeaking = _speaking.value
         _speaking.value = false
+        spkPrebuf.clear()
+        spkPrebufBytes = 0
+        spkBuffering = true
         if (wasSpeaking) {
             try { audioTrack?.pause(); audioTrack?.flush(); audioTrack?.play() } catch (_: Exception) {}
         }
@@ -366,15 +375,45 @@ class JavitAudioEngine(private val scope: CoroutineScope) {
                 if (!isStreamingMic.get() && len > 0) {
                     _speaking.value = true
                     onSpkAudio()
-                    audioTrack?.write(buf, HEADER_LEN, len)
+                    if (spkBuffering) {
+                        val copy = buf.copyOfRange(HEADER_LEN, HEADER_LEN + len)
+                        spkPrebuf.add(copy)
+                        spkPrebufBytes += len
+                        if (spkPrebufBytes >= SPK_PREBUF_BYTES) {
+                            spkBuffering = false
+                            for (chunk in spkPrebuf) {
+                                audioTrack?.write(chunk, 0, chunk.size)
+                            }
+                            spkPrebuf.clear()
+                            spkPrebufBytes = 0
+                        }
+                    } else {
+                        audioTrack?.write(buf, HEADER_LEN, len)
+                    }
                     _spkRxPackets.value = rxCount.incrementAndGet()
                 }
             }
             MSG_CTRL -> {
                 if (len >= 1) {
                     when (buf[HEADER_LEN]) {
-                        CTRL_SPEAK_START -> _speaking.value = true
-                        CTRL_SPEAK_END -> _speaking.value = false
+                        CTRL_SPEAK_START -> {
+                            _speaking.value = true
+                            spkPrebuf.clear()
+                            spkPrebufBytes = 0
+                            spkBuffering = true
+                        }
+                        CTRL_SPEAK_END -> {
+                            // ปล่อยเสียงที่ค้างใน Jitter Buffer ให้เล่นจนจบประโยค
+                            if (spkPrebuf.isNotEmpty()) {
+                                for (chunk in spkPrebuf) {
+                                    audioTrack?.write(chunk, 0, chunk.size)
+                                }
+                                spkPrebuf.clear()
+                                spkPrebufBytes = 0
+                            }
+                            spkBuffering = true
+                            _speaking.value = false
+                        }
                     }
                 }
             }
