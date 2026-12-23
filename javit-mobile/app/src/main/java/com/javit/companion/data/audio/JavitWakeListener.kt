@@ -86,18 +86,18 @@ class JavitWakeListener(
         }
     }
 
-    /** ปิดเสียงระบบ/แจ้งเตือนชั่วคราว 450 ms เฉพาะจังหวะเริ่มฟัง เพื่อกันเสียง "ตึ๊งๆ" กวนใจ */
-    private fun suppressBeepTemporarily() {
-        if (mutedBeep) return
+    /** ปิดเสียง STREAM_MUSIC + NOTIFICATION + SYSTEM ชั่วคราว 550 ms เฉพาะจังหวะเริ่ม/จบของ SpeechRecognizer (กันเสียง "ตึ๊งๆ" ของ Google) */
+    private fun suppressBeepTemporarily(durationMs: Long = 550L) {
         try {
-            audioManager?.adjustStreamVolume(AudioManager.STREAM_NOTIFICATION, AudioManager.ADJUST_MUTE, 0)
-            audioManager?.adjustStreamVolume(AudioManager.STREAM_SYSTEM, AudioManager.ADJUST_MUTE, 0)
-            mutedBeep = true
+            if (!mutedBeep) {
+                audioManager?.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_MUTE, 0)
+                audioManager?.adjustStreamVolume(AudioManager.STREAM_NOTIFICATION, AudioManager.ADJUST_MUTE, 0)
+                audioManager?.adjustStreamVolume(AudioManager.STREAM_SYSTEM, AudioManager.ADJUST_MUTE, 0)
+                mutedBeep = true
+            }
             mainHandler.removeCallbacks(unmuteRunnable)
-            mainHandler.postDelayed(unmuteRunnable, 450L)
-        } catch (_: Throwable) {
-            // บางเครื่องเปิด Do-Not-Disturb อาจไม่อนุญาตให้แก้ STREAM_NOTIFICATION -> ข้ามอย่างปลอดภัย
-        }
+            mainHandler.postDelayed(unmuteRunnable, durationMs)
+        } catch (_: Throwable) {}
     }
 
     private fun restoreBeepVolume() {
@@ -105,6 +105,7 @@ class JavitWakeListener(
         if (!mutedBeep) return
         mutedBeep = false
         try {
+            audioManager?.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_UNMUTE, 0)
             audioManager?.adjustStreamVolume(AudioManager.STREAM_NOTIFICATION, AudioManager.ADJUST_UNMUTE, 0)
             audioManager?.adjustStreamVolume(AudioManager.STREAM_SYSTEM, AudioManager.ADJUST_UNMUTE, 0)
         } catch (_: Throwable) {}
@@ -141,14 +142,18 @@ class JavitWakeListener(
                 override fun onBeginningOfSpeech() {}
                 override fun onRmsChanged(rmsdB: Float) {}
                 override fun onBufferReceived(buffer: ByteArray?) {}
-                override fun onEndOfSpeech() { listening = false }
+                override fun onEndOfSpeech() {
+                    listening = false
+                    suppressBeepTemporarily(400L)
+                }
 
                 override fun onError(error: Int) {
                     listening = false
+                    suppressBeepTemporarily(400L)
                     val waitMs = when (error) {
-                        SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> 1800L
-                        SpeechRecognizer.ERROR_AUDIO -> 1800L
-                        else -> 900L
+                        SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> 2000L
+                        SpeechRecognizer.ERROR_AUDIO -> 2000L
+                        else -> 1200L
                     }
                     scheduleRestart(waitMs)
                 }
