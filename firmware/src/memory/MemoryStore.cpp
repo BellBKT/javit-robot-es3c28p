@@ -12,6 +12,10 @@
 #include <stdio.h>
 #include <string.h>
 
+#if defined(ESP_PLATFORM)
+#include "../system/Storage.h"
+#endif
+
 #include <algorithm>
 
 #include "../util/JsonAlloc.h"
@@ -218,14 +222,26 @@ bool MemoryStore::open(const char* path, AppendSink* sink) {
     _sink = sink;
     if (_path.empty()) return false;
 
-    // Recover from a compaction that was interrupted after the old file was removed
+    // Recover from an interrupted write: try .tmp first, then .bak backup
     const PsString tmp = _path + ".tmp";
+    const PsString bak = _path + ".bak";
+#if defined(ESP_PLATFORM)
+    Storage::SdGuard sdGuard;
+#endif
     FILE* f = fopen(_path.c_str(), "rb");
     if (!f) {
         FILE* t = fopen(tmp.c_str(), "rb");
         if (t) {
             fclose(t);
             ::rename(tmp.c_str(), _path.c_str());
+            f = fopen(_path.c_str(), "rb");
+        }
+    }
+    if (!f) {
+        FILE* b = fopen(bak.c_str(), "rb");
+        if (b) {
+            fclose(b);
+            ::rename(bak.c_str(), _path.c_str());
             f = fopen(_path.c_str(), "rb");
         }
     }
@@ -260,7 +276,11 @@ bool MemoryStore::open(const char* path, AppendSink* sink) {
 
 bool MemoryStore::compact() {
     if (_path.empty()) return false;
+#if defined(ESP_PLATFORM)
+    Storage::SdGuard sdGuard;
+#endif
     const PsString tmp = _path + ".tmp";
+    const PsString bak = _path + ".bak";
     FILE* f = fopen(tmp.c_str(), "wb");
     if (!f) return false;
 
@@ -274,13 +294,21 @@ bool MemoryStore::compact() {
             break;
         }
     }
+    if (fflush(f) != 0) ok = false;
     if (fclose(f) != 0) ok = false;
     if (!ok) {
         ::remove(tmp.c_str());
         return false;
     }
-    ::remove(_path.c_str());  // FAT cannot rename over an existing file
-    if (::rename(tmp.c_str(), _path.c_str()) != 0) return false;
+    // Keep previous file as .bak before replacing (FAT cannot rename over an existing file)
+    ::remove(bak.c_str());
+    const bool backedUp = (::rename(_path.c_str(), bak.c_str()) == 0);
+    if (!backedUp) ::remove(_path.c_str());
+    if (::rename(tmp.c_str(), _path.c_str()) != 0) {
+        if (backedUp) ::rename(bak.c_str(), _path.c_str());  // restore backup on failure
+        ::remove(tmp.c_str());
+        return false;
+    }
     _logLines = _records.size();
     return true;
 }
@@ -354,6 +382,27 @@ uint32_t MemoryStore::addFact(const char* textIn, Category category, uint8_t imp
     _records.push_back(std::move(r));
     persist(_records.back(), "add");
     return _records.back().id;
+}
+
+bool MemoryStore::updateFact(uint32_t id, const char* textIn, Category category, uint8_t importance, uint32_t now) {
+    const int idx = indexOf(id);
+    if (idx < 0 || _records[(size_t)idx].kind != Kind::Fact) return false;
+    Record r;
+    r.kind = Kind::Fact;
+    r.text = clampText(textIn, _opt.maxTextBytes);
+    if (r.text.empty()) return false;
+    index(r);
+    if (r.feats.empty()) return false;
+    Record& old = _records[(size_t)idx];
+    old.text = std::move(r.text);
+    old.normText = std::move(r.normText);
+    old.feats = std::move(r.feats);
+    old.length = r.length;
+    if (category != Category::Other) old.category = category;
+    old.importance = clampImportance(importance);
+    old.updated = now;
+    persist(old, "upd");
+    return true;
 }
 
 uint32_t MemoryStore::addRelation(const char* subject, const char* relation, const char* object,

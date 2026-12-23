@@ -1,16 +1,17 @@
-# JAVIT AI (ES3C28P)
+# JAVIT AI — ศูนย์รวมเฟิร์มแวร์พร้อมใช้งาน (จัดระเบียบเหลือ 3 ชุดหลัก)
 
-ต่อยอดจาก **PersonalAIBot-ESP32 โดย [skyliner2008](https://github.com/skyliner2008)** ดูรายละเอียดใน [CREDITS.md](CREDITS.md)
+เลือกดาวน์โหลดเฟิร์มแวร์ที่ผ่านการทดสอบและพร้อมใช้งานจริงได้จากหน้า **[Releases](https://github.com/BellBKT/javit-robot-es3c28p/releases)** ตามตารางนี้ครับ:
 
-- `firmware/` โค้ดหลัก (ดึงจากเจ้าของด้วย git subtree)
-- `es3c28p-robot/` ชุดหุ่นยนต์บน Xiaozhi (เก็บสำรอง)
+| # | อุปกรณ์ | สาขา (Branch) | ไฟล์พร้อมแฟลชในหน้า Releases | ตำแหน่งแฟลช |
+|---|---|---|---|---|
+| **1** | **บอร์ดหลัก 2.8" (`ES3C28P` จอแนวตั้ง) + แอป Android** | [`main`](https://github.com/BellBKT/javit-robot-es3c28p/tree/main) (`firmware/`) | **`JAVIT-main-es3c28p-s3p-app.bin`** *(อัปเดตไม่ล้างค่า)*<br>**`JAVIT-main-es3c28p-s3p-factory.bin`** *(แฟลชครั้งแรก)*<br>**`JAVIT-Mobile-Companion.apk`** *(แอปมือถือ)* | `0x10000` *(app)*<br>`0x0` *(factory)* |
+| **2** | **บอร์ดลูกไร้สาย (`ESP32-S3 Super Mini` 4MB/2MB)** | [`main`](https://github.com/BellBKT/javit-robot-es3c28p/tree/main/javit-satellite) (`javit-satellite/`) | **`JAVIT-satellite-v0.4.2-factory.bin`** *(แฟลชครั้งแรก)*<br>**`JAVIT-satellite-v0.4.2-app.bin`** *(อัปเดตไม่ล้าง Wi-Fi)* | `0x0` *(factory)*<br>`0x10000` *(app)* |
+| **3** | **บอร์ดใหม่ 7" (`ESP32-S31` 1024×600 แนวนอน)** | [`esp32s31`](https://github.com/BellBKT/javit-robot-es3c28p/tree/esp32s31) | **`JAVIT-factory-esp32s31.bin`** *(แฟลชครั้งแรก)*<br>**`JAVIT-sdcard-esp32s31.zip`** *(แตกซิปใส่ SD)* | `0x0` *(ชิป `esp32s31`)* |
 
-## ปุ่มในแท็บ Actions
-- **Build PersonalAIBot**: สร้างไฟล์ `.bin` จาก `firmware/`
-- **Check upstream**: เช็กทุกวันจันทร์ว่าเจ้าของอัปเดตหรือไม่ ถ้ามีจะเตรียม branch `upstream-update` ให้กดรวมเอง
-  (ตอนรวมให้เลือก **Create a merge commit** ห้ามใช้ Squash)
+---
 
-## หุ่นยนต์แทนดวงตา
-คัดลอกโฟลเดอร์ `sdcard/javit` ไปไว้หน้าแรกของการ์ด SD (FAT32) ให้ได้ `javit/idle.gif` ถ้าไม่มีการ์ดหรือไฟล์ จะแสดงดวงตาเดิม
+## โครงสร้างสาขา (Branch) — เหลือแค่ 2 สาขา
+- **`main`** — บอร์ดหลัก 2.8" `ES3C28P` (รวม Satellite + Companion + Robot/Classic + Memory `.bak` + จอแนวตั้ง) + บอร์ดลูก `javit-satellite` + แอปมือถือ `mobile-companion`
+- **`esp32s31`** — โปรเจกต์แยกสำหรับบอร์ดใหม่ 7" `GUITION JC1060F570C` (`ESP32-S31`, LVGL ไทย + Iron Man + EQ 15 แบนด์ + Tuya + CCTV)
 
-การอัปเดตผ่าน Wi-Fi (`OTA_REPO`) ชี้มาที่ repo นี้แล้ว ส่วนปุ่มอัปเดตในแอปมือถือของเจ้าของยังดาวน์โหลดเฟิร์มแวร์ของเจ้าของ ซึ่งจะทับหุ่นยนต์
+ต่อยอดจาก **PersonalAIBot-ESP32 โดย [skyliner2008](https://github.com/skyliner2008)** (ดู [CREDITS.md](CREDITS.md))

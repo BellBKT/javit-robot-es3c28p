@@ -109,7 +109,7 @@ void KeyboardScreen::buildKeys() {
         {"ก-ฝ", K_PAGE, (uint8_t)TH1, 42, true},
         {"พ-ฮ", K_PAGE, (uint8_t)TH2, 42, true},
         {"สระ", K_PAGE, (uint8_t)TH3, 42, true},
-        {UiManager::kSquarePanel ? "เว้น" : "เว้นวรรค", K_SPACE, 0, 54, false},  // T230: 40 px on the 240 panel
+        {(ui::W < 280) ? "เว้น" : "เว้นวรรค", K_SPACE, 0, 54, false},  // T230: 40 px on the 240 panel
         {"ตกลง", K_OK, 0, 58, false},
     };
     int x = 0;

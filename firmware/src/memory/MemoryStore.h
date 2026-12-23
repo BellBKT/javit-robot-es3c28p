@@ -91,6 +91,12 @@ public:
     uint32_t addFact(const char* text, Category category, uint8_t importance, uint32_t now,
                      bool* merged = nullptr);
 
+    /** Update an existing fact by id. Returns true if updated. */
+    bool updateFact(uint32_t id, const char* text, Category category, uint8_t importance, uint32_t now);
+
+    /** True if backed by a file path (SD card / LittleFS). */
+    bool hasStorage() const { return !_path.empty(); }
+
     /** Add or merge a relation triple. Returns its id, or 0 if invalid. */
     uint32_t addRelation(const char* subject, const char* relation, const char* object,
                          Category category, uint8_t importance, uint32_t now,

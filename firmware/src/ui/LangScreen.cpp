@@ -58,19 +58,21 @@ constexpr uint16_t kGo = 0x0466;        // start (green)
 constexpr uint16_t kStopCol = 0xA165;   // stop (soft red)
 constexpr uint16_t kTileCol[3] = {0x14BF, 0xD460, 0x0576};  // interpreter blue, lessons amber, meetings teal
 
-// the three geometries: the 240x240 watch (Waveshare 1.54), the 320x240 panels, the P4's 480x800 portrait
-constexpr bool kTall = ui::H > ui::W;
+// the geometries: 240x240 watch, 240x320 portrait (ES3C28P), 320x240 panels, 480x800 P4 portrait
+constexpr bool kTall = ui::H >= 600;
+constexpr bool kPortraitSmall = !kTall && ui::H > ui::W;
 constexpr bool kWide = !kTall && ui::W >= 300;
 constexpr bool kHasHome = kWide;  // the tiles page: three tiles side by side fit 320x240 only - the others swipe
-constexpr bool kNarrow = !kWide && !kTall;  // the 240x240 watch: shorter words on the buttons
+constexpr bool kNarrow = !kWide && !kTall;  // 240x240 & 240x320: shorter words on the buttons
 constexpr float kS = kTall ? 1.7f : 1.0f;  // icons, rings, corners
 constexpr int kPad = kTall ? 20 : 10;      // the buttons' side margin
 constexpr int kGap = kTall ? 20 : 10;      // between two buttons
 constexpr int kBtnH = kTall ? 92 : 40;     // the bottom row
-constexpr int kBtnY = ui::H - kBtnH - (kTall ? 32 : 6);
+constexpr int kBtnY = ui::H - kBtnH - (kTall ? 32 : (kPortraitSmall ? 8 : 6));
 constexpr int kLh = kTall ? 46 : 26;       // a line of the body font
 constexpr int kLhBig = kTall ? 56 : 31;    // ... of the big one (the translation)
-constexpr int kPickCols = kTall ? 3 : (kWide ? 4 : 3), kPickRows = kTall ? 6 : 3;
+constexpr int kPickCols = kTall ? 3 : (kWide ? 4 : 3);
+constexpr int kPickRows = kTall ? 6 : (kPortraitSmall ? 4 : 3);
 
 constexpr int S(float v) { return (int)(v * kS + 0.5f); }
 
@@ -809,7 +811,8 @@ void LangScreen::drawInterpreter(LGFX_Sprite& c) {
     const bool on = _st.mode == UiLiveState::Interpreter && !_st.pending;
     const int bw = (ui::W - 2 * kPad - kGap) / 2;
     if (!on) {  // ---- setup: the two languages and start
-        const int cw = kTall ? 194 : (kWide ? 124 : 96), ch = kTall ? 120 : 48, y = ui::kTitleH + (kTall ? 150 : 34);
+        const int cw = kTall ? 194 : (kWide ? 124 : 96), ch = kTall ? 120 : 48;
+        const int y = ui::kTitleH + (kTall ? 150 : (kPortraitSmall ? 44 : 34));
         const int lx = kTall ? 18 : (kWide ? 14 : 6), rx = ui::W - cw - lx;
         const int ly = y - (kTall ? 36 : 16);
         gUi.drawFitted(c, "ภาษาของคุณ", lx + cw / 2, ly, cw, fBody(), ui::DIM, textdatum_t::middle_center);
@@ -828,7 +831,8 @@ void LangScreen::drawInterpreter(LGFX_Sprite& c) {
                 keyHints ? "กด BOOT = กลับหน้าหลัก • สั่งด้วยเสียง เช่น \"แปลเป็นภาษาญี่ปุ่น\""  // T247
                          : fit("พูดจบแล้วเครื่องจะพูดคำแปล • หยุด: กดปุ่ม พูดว่า \"หยุดแปล\" หรือเรียกชื่อผู้ช่วย",
                                "พูดจบแล้วเครื่องพูดคำแปล หยุด: กดปุ่ม หรือพูดว่า \"หยุดแปล\""),
-                kPad, y + ch + (kTall ? 70 : 8), ui::W - 2 * kPad, kTall ? 4 : 2, fBody(), kTall ? kLh : 24, ui::DIM,
+                kPad, y + ch + (kTall ? 70 : (kPortraitSmall ? 18 : 8)), ui::W - 2 * kPad,
+                kTall ? 4 : (kPortraitSmall ? 3 : 2), fBody(), kTall ? kLh : 24, ui::DIM,
                 nullptr, false);
         if (_st.pending && _st.mode == UiLiveState::Interpreter) {
             button(c, kPad, kBtnY, bw, kBtnH, "กำลังเริ่ม...", ui::PANEL, 0, ui::WARN);
@@ -843,13 +847,15 @@ void LangScreen::drawInterpreter(LGFX_Sprite& c) {
     }
     // ---- on: the captions of both sides, who talks, swap / stop
     const int boxX = kTall ? 14 : 6, boxW = ui::W - 2 * boxX, inX = boxX + S(8), inW = boxW - S(16);
-    const int hY = ui::kTitleH + (kTall ? 16 : 4), hH = kTall ? 4 * kLh + 24 : 58;
+    const int hY = ui::kTitleH + (kTall ? 16 : (kPortraitSmall ? 6 : 4));
+    const int hH = kTall ? 4 * kLh + 24 : (kPortraitSmall ? 3 * kLh + 8 : 58);
     c.fillSmoothRoundRect(boxX, hY, boxW, hH, S(8), kBox);
-    wrapped(c, _st.heard, inX, hY + (kTall ? 12 : 3), inW, kTall ? 4 : 2, fBody(), kLh, ui::USER, "...");
-    const int sY = hY + hH + (kTall ? 14 : 2), sH = kTall ? 5 * kLhBig + 24 : 66;
+    wrapped(c, _st.heard, inX, hY + (kTall ? 12 : 4), inW, kTall ? 4 : (kPortraitSmall ? 3 : 2), fBody(), kLh, ui::USER, "...");
+    const int sY = hY + hH + (kTall ? 14 : (kPortraitSmall ? 6 : 2));
+    const int sH = kTall ? 5 * kLhBig + 24 : (kPortraitSmall ? 3 * kLhBig + 8 : 66);
     c.fillSmoothRoundRect(boxX, sY, boxW, sH, S(8), kBox);
-    wrapped(c, _st.said, inX, sY + (kTall ? 12 : 3), inW, kTall ? 5 : 2, fBig(), kLhBig, ui::TEXT, "คำแปลจะขึ้นตรงนี้");
-    drawStatusLine(c, kTall ? sY + sH + 42 : ui::kTitleH + 143);
+    wrapped(c, _st.said, inX, sY + (kTall ? 12 : 4), inW, kTall ? 5 : (kPortraitSmall ? 3 : 2), fBig(), kLhBig, ui::TEXT, "คำแปลจะขึ้นตรงนี้");
+    drawStatusLine(c, kTall ? sY + sH + 42 : (kPortraitSmall ? sY + sH + 18 : ui::kTitleH + 143));
     // T247: no touch - the BOOT key does them (one press = swap, two = stop)
     button(c, kPad, kBtnY, bw, kBtnH, keyHints ? "กด1 สลับ" : "สลับทิศ", ui::PANEL_HI, kSwap, ui::TEXT, 3);
 #if defined(BOARD_ZHENGCHEN)  // T259: BOOT held stops it there
@@ -869,18 +875,20 @@ void LangScreen::drawInterpreter(LGFX_Sprite& c) {
 void LangScreen::drawLesson(LGFX_Sprite& c) {
     const int bw = (ui::W - 2 * kPad - kGap) / 2;
     if (_st.mode == UiLiveState::Drill && !_st.pending) {  // the pronunciation drill (a mode of its own)
-        const int bx = kTall ? 14 : 6, by = ui::kTitleH + (kTall ? 16 : 4), bh = kTall ? 540 : 120;
+        const int bx = kTall ? 14 : 6, by = ui::kTitleH + (kTall ? 16 : (kPortraitSmall ? 6 : 4));
+        const int bh = kTall ? 540 : (kPortraitSmall ? (kBtnY - by - 10) : 120);
         c.fillSmoothRoundRect(bx, by, ui::W - 2 * bx, bh, S(8), kBox);
         wrapped(c, "พูดประโยคบนการ์ดตามให้ชัดๆ — ผลจะขึ้นบนการ์ดหลังพูดจบ", bx + S(8), by + S(6),
-                ui::W - 2 * bx - S(16), kTall ? 3 : 2, fBody(), kLh, ui::DIM, nullptr, false);
-        wrapped(c, _st.heard, bx + S(8), by + (kTall ? 4 * kLh : 60), ui::W - 2 * bx - S(16), kTall ? 5 : 2,
-                kTall ? fBig() : fBody(), kTall ? kLhBig : kLh, ui::USER, nullptr);
+                ui::W - 2 * bx - S(16), kTall ? 3 : (kPortraitSmall ? 3 : 2), fBody(), kLh, ui::DIM, nullptr, false);
+        wrapped(c, _st.heard, bx + S(8), by + (kTall ? 4 * kLh : (kPortraitSmall ? 84 : 60)), ui::W - 2 * bx - S(16),
+                kTall ? 5 : (kPortraitSmall ? 4 : 2), kTall ? fBig() : fBody(), kTall ? kLhBig : kLh, ui::USER, nullptr);
         button(c, kPad, kBtnY, bw, kBtnH, fit("ประโยคถัดไป", "ถัดไป"), ui::PANEL_HI, kSwap, ui::TEXT, 5);
         button(c, kPad + bw + kGap, kBtnY, bw, kBtnH, "จบการฝึก", kStopCol, kStop, ui::TEXT, 2);
         gUi.drawTitle(c, "ฝึกออกเสียง", true);
         return;
     }
-    const int cw = kTall ? 280 : (kWide ? 170 : 150), ch = kTall ? 92 : 44, y = ui::kTitleH + (kTall ? 74 : 30);
+    const int cw = kTall ? 280 : (kWide ? 170 : 150), ch = kTall ? 92 : 44;
+    const int y = ui::kTitleH + (kTall ? 74 : (kPortraitSmall ? 36 : 30));
     gUi.drawFitted(c, "ภาษาที่เรียน", kPad + 2, y - (kTall ? 28 : 14), S(140), fBody(), ui::DIM, textdatum_t::middle_left);
     chip(c, kPad, y, cw, ch, livelang::label(_lessonLang), kLessonLang);
     char info[96] = "";
@@ -890,7 +898,9 @@ void LangScreen::drawLesson(LGFX_Sprite& c) {
                        textdatum_t::middle_right);
     }
     // 2 x 2 actions (the assistant teaches: each is a request to it)
-    const int bh = kTall ? 130 : 42, y1 = y + ch + (kTall ? 44 : 14), y2 = y1 + bh + (kTall ? 20 : 8);
+    const int bh = kTall ? 130 : (kPortraitSmall ? 46 : 42);
+    const int y1 = y + ch + (kTall ? 44 : (kPortraitSmall ? 18 : 14));
+    const int y2 = y1 + bh + (kTall ? 20 : (kPortraitSmall ? 12 : 8));
     const bool on = _st.lessonLang[0] != 0;
     button(c, kPad, y1, bw, bh, on ? "เรียนต่อ" : fit("เริ่มบทเรียน", "เริ่มเรียน"), kGo, kLessonStart, ui::TEXT,
            kNarrow ? 0 : 1);
@@ -900,9 +910,10 @@ void LangScreen::drawLesson(LGFX_Sprite& c) {
     button(c, kPad, y2, on ? bw : ui::W - 2 * kPad, bh, on ? fit("ทบทวนคำศัพท์", "ทบทวน") : "ทบทวนคำศัพท์", ui::PANEL_HI,
            kLessonReview);
     if (on) button(c, kPad + bw + kGap, y2, bw, bh, "จบบทเรียน", kStopCol, kLessonEnd, ui::TEXT, kNarrow ? 0 : 2);
-    if (kTall) {  // the room below: how a lesson goes
+    if (kTall || kPortraitSmall) {  // the room below: how a lesson goes
         wrapped(c, "ผู้ช่วยเป็นครู: แตะปุ่มแล้วคุยต่อบนหน้าหลัก ฝึกออกเสียงจะมีการ์ดประโยคให้พูดตาม และให้คะแนนทุกประโยค",
-                kPad, y2 + bh + 48, ui::W - 2 * kPad, 4, fBody(), kLh, ui::DIM, nullptr, false);
+                kPad, y2 + bh + (kTall ? 48 : 14), ui::W - 2 * kPad, kTall ? 4 : 2, fBody(), kTall ? kLh : 24, ui::DIM,
+                nullptr, false);
     }
     gUi.drawTitle(c, "สอนภาษา", true);
 }
@@ -914,9 +925,9 @@ void LangScreen::drawMeeting(LGFX_Sprite& c) {
         wrapped(c,
                 fit("จดทุกคำที่ได้ยินเก็บลงเครื่อง (การ์ด SD) ข้อความขึ้นบนจอระหว่างประชุม จบแล้วให้ผู้ช่วยสรุปได้",
                     "จดทุกคำที่ได้ยินลงการ์ด SD จบแล้วให้ผู้ช่วยสรุปได้"),
-                kPad, ui::kTitleH + (kTall ? 70 : 8), ui::W - 2 * kPad, kTall ? 4 : 3, fBody(), kLh,
+                kPad, ui::kTitleH + (kTall ? 70 : (kPortraitSmall ? 14 : 8)), ui::W - 2 * kPad, kTall ? 4 : 3, fBody(), kLh,
                 ui::DIM, nullptr, false);
-        const int sy = ui::kTitleH + (kTall ? 300 : 92), sh = kTall ? 120 : 44;
+        const int sy = ui::kTitleH + (kTall ? 300 : (kPortraitSmall ? 120 : 92)), sh = kTall ? 120 : (kPortraitSmall ? 48 : 44);
         if (_st.pending && _st.mode == UiLiveState::Meeting) {
             button(c, kPad, sy, ui::W - 2 * kPad, sh, "กำลังเริ่ม...", ui::PANEL, 0, ui::WARN);
         } else if (_st.mode != UiLiveState::None) {
@@ -924,20 +935,21 @@ void LangScreen::drawMeeting(LGFX_Sprite& c) {
         } else {
             button(c, kPad, sy, ui::W - 2 * kPad, sh, "เริ่มจดบันทึก", kGo, kMeetStart, ui::TEXT, 4);
         }
-        const int ly = kTall ? kBtnY : ui::H - 50, lh = kTall ? kBtnH : 42;
-        button(c, kPad, ly, bw, lh, "สรุปครั้งล่าสุด", ui::PANEL_HI, kMeetSummary);
+        const int ly = (kTall || kPortraitSmall) ? kBtnY : ui::H - 50, lh = (kTall || kPortraitSmall) ? kBtnH : 42;
+        button(c, kPad, ly, bw, lh, fit("สรุปครั้งล่าสุด", "สรุป"), ui::PANEL_HI, kMeetSummary);
         button(c, kPad + bw + kGap, ly, bw, lh, fit("รายการประชุม", "รายการ"), ui::PANEL_HI, kMeetList);
         gUi.drawTitle(c, "จดบันทึกประชุม", true);
         return;
     }
-    const int bx = kTall ? 14 : 6, by = ui::kTitleH + (kTall ? 16 : 4), bh = kTall ? 10 * kLh + 24 : 124;
+    const int bx = kTall ? 14 : 6, by = ui::kTitleH + (kTall ? 16 : (kPortraitSmall ? 6 : 4));
+    const int bh = kTall ? 10 * kLh + 24 : (kPortraitSmall ? (kBtnY - by - 36) : 124);
     c.fillSmoothRoundRect(bx, by, ui::W - 2 * bx, bh, S(8), kBox);
-    wrapped(c, _st.heard, bx + S(8), by + (kTall ? 12 : 4), ui::W - 2 * bx - S(16), kTall ? 10 : 4, fBody(), kLh,
-            ui::TEXT, "เริ่มพูดได้เลย...");
+    wrapped(c, _st.heard, bx + S(8), by + (kTall ? 12 : 4), ui::W - 2 * bx - S(16),
+            kTall ? 10 : (kPortraitSmall ? 7 : 4), fBody(), kLh, ui::TEXT, "เริ่มพูดได้เลย...");
     char line[96];
     snprintf(line, sizeof(line), "จดแล้ว %lu ตัวอักษร", (unsigned long)_st.chars);
     const float k = 0.6f + 0.4f * sinf(_pulse);
-    const int ry = kTall ? by + bh + 42 : ui::kTitleH + 143;
+    const int ry = kTall ? by + bh + 42 : (kPortraitSmall ? by + bh + 18 : ui::kTitleH + 143);
     c.fillSmoothCircle(kPad + S(4), ry, (int)((4 + 2 * k) * kS), ui::ERR);  // "recording"
     gUi.drawFitted(c, line, kPad + S(16), ry, ui::W - kPad - S(22), fBody(), ui::DIM, textdatum_t::middle_left);
     button(c, kPad, kBtnY, ui::W - 2 * kPad, kBtnH, "หยุดจด", kStopCol, kStop, ui::TEXT, 2);
@@ -955,7 +967,7 @@ void LangScreen::drawPicker(LGFX_Sprite& c) {
     const int cols = kPickCols, rows = kPickRows, per = cols * rows;
     const int pages = (int)((n + per - 1) / per);
     if (_pickPage >= pages) _pickPage = pages - 1;
-    const int cw = (ui::W - 2 * S(4)) / cols, chh = kTall ? 92 : 56, y0 = ui::kTitleH + (kTall ? 12 : 6);
+    const int cw = (ui::W - 2 * S(4)) / cols, chh = kTall ? 92 : (kPortraitSmall ? 54 : 56), y0 = ui::kTitleH + (kTall ? 12 : 6);
     for (int k = 0; k < per; k++) {
         const size_t i = (size_t)(_pickPage * per + k);
         if (i >= n) break;
@@ -974,8 +986,11 @@ void LangScreen::drawPicker(LGFX_Sprite& c) {
     if (kTall && nh > 96) {
         ny += (nh - 96) / 2;
         nh = 96;
+    } else if (kPortraitSmall && nh > 44) {
+        ny += (nh - 44) / 2;
+        nh = 44;
     }
-    const int ncy = ny + nh / 2, bw = S(80), m = S(6), a = S(8);
+    const int ncy = ny + nh / 2, bw = kNarrow ? 68 : S(80), m = S(6), a = S(8);
     const bool canPrev = _pickPage > 0, canNext = _pickPage < pages - 1;
     c.fillSmoothRoundRect(m, ny, bw, nh, S(10), _pressed == kPickPrev ? ui::PANEL_HI : (canPrev ? ui::PANEL : ui::BG));
     if (canPrev) c.fillTriangle(m + bw / 2 + a - 1, ncy - a - 1, m + bw / 2 + a - 1, ncy + a + 1, m + bw / 2 - a, ncy, ui::ACCENT);

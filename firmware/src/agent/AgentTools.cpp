@@ -343,10 +343,13 @@ void AgentTools::addDeclarations(JsonArray tools, ToolBehavior b, bool googleSea
         {"content", "STRING", "One self-contained sentence, third person, user's language (e.g. 'ผู้ใช้แพ้กุ้ง').", true, nullptr},
         {"category", "STRING", nullptr, false, kCategories},
         {"importance", "INTEGER", "1-5 (5 = essential: name, allergies, family).", false, nullptr},
+        {"memory_id", "INTEGER", "Optional: existing id from recall_memory to edit/update directly.", false, nullptr},
+        {"confirm_overwrite", "BOOLEAN", "Set true ONLY after the user confirms overwriting conflicting memory.", false, nullptr},
     };
     declare(d, b, "save_memory",
-            "Save a durable fact about the user (personal details, preferences, people, pets, plans, "
-            "things to remember) the user clearly said. Call as soon as you learn it.", save, 3);
+            "Save or edit a durable fact ONLY when the user explicitly asks you to remember/update it (e.g. 'จาวิทจำไว้นะ...'). "
+            "Never save ambient chatter/TV. If unclear, ask to confirm first. If tool returns needs_confirmation, ask the user before overwriting. "
+            "If tool returns error, tell the user honestly that saving failed.", save, 5);
     static const Param rel[] = {
         {"subject", "STRING", nullptr, true, nullptr},
         {"relation", "STRING", "Short verb phrase, e.g. 'มีสุนัขชื่อ'.", true, nullptr},
@@ -454,14 +457,14 @@ void AgentTools::addDeclarations(JsonArray tools, ToolBehavior b, bool googleSea
     // T248 (the user, Spotpear 1.54: "it said the window was closed, it was not") - what is on the screen, closing it,
     // opening settings; and every setting the console / Studio can change (not the Wi-Fi password / API key)
     static const char* const kScreenActions[] = {"status", "close", "open", nullptr};
-    static const char* const kScreenTargets[] = {"settings", "radio", "language", nullptr};
+    static const char* const kScreenTargets[] = {"settings", "radio", "language", "home", "robot", "classic", nullptr};
     static const Param scr[] = {
         {"action", "STRING", "status = what it shows now (check before saying a window is open or closed)", true,
          kScreenActions},
-        {"target", "STRING", "open: settings (the settings window) / radio (player) / language (translation etc.)", false,
+        {"target", "STRING", "open: settings / radio / language / home / robot (GIF face) / classic (line-art face)", false,
          kScreenTargets},
     };
-    box(d, b, "screen", "What the screen shows; close it (home face) or open a window. Check before saying it is.", scr, 2);
+    box(d, b, "screen", "What the screen shows; open window or switch home face mode (robot/classic). Check before saying it is.", scr, 2);
     static const char* const kSettingsActions[] = {"get", "set", nullptr};
     static const Param stg[] = {
         {"action", "STRING", "get = every setting, its value and what it takes; set = change one", true, kSettingsActions},
@@ -868,10 +871,52 @@ bool AgentTools::execute(const char* name, JsonObjectConst args, JsonObject resp
 bool AgentTools::saveMemory(JsonObjectConst a, JsonObject r, const char*& e) {
     const char* content = a["content"] | "";
     if (!*content) return (e = "content is required"), false;
+    if (!_memory.hasStorage()) {
+        return (e = "SD card / storage is not available - memory was NOT saved; tell the user honestly"), false;
+    }
+    const ltm::Category cat = ltm::parseCategory(a["category"] | "other");
+    const uint8_t imp = (uint8_t)clampInt(a["importance"] | 3, 1, 5);
+    const uint32_t editId = a["memory_id"] | 0u;
+    const bool confirmOverwrite = a["confirm_overwrite"] | false;
+
+    // 1) Explicit edit by memory_id
+    if (editId) {
+        if (!_memory.updateFact(editId, content, cat, imp, _device.nowEpoch())) {
+            return (e = "memory_id not found or invalid content"), false;
+        }
+        if (!_memory.compact()) {
+            return (e = "failed to write memory backup to SD card - tell the user honestly"), false;
+        }
+        _memoryWrites++;
+        r["status"] = "updated";
+        r["memory_id"] = editId;
+        return true;
+    }
+
+    // 2) Conflict / duplicate check before overwriting unless user already confirmed
+    if (!confirmOverwrite) {
+        std::vector<ltm::Hit> hits;
+        _memory.search(content, 3, hits, 0);
+        if (!hits.empty() && hits[0].score >= 1.5f) {
+            JsonArray existing = r["existing"].to<JsonArray>();
+            for (const ltm::Hit& h : hits) {
+                if (h.score < 1.5f) break;
+                writeRecord(existing.add<JsonObject>(), *h.rec, _utcOffset, false);
+            }
+            if (existing.size() > 0) {
+                r["status"] = "needs_confirmation";
+                r["note"] = "Similar or conflicting memory exists. Ask the user whether to overwrite/update it, then call save_memory with confirm_overwrite=true or memory_id.";
+                return true;
+            }
+        }
+    }
+
     bool merged = false;
-    const uint32_t id = _memory.addFact(content, ltm::parseCategory(a["category"] | "other"),
-                                        (uint8_t)clampInt(a["importance"] | 3, 1, 5), _device.nowEpoch(), &merged);
+    const uint32_t id = _memory.addFact(content, cat, imp, _device.nowEpoch(), &merged);
     if (!id) return (e = "content is empty or not searchable"), false;
+    if (!_memory.compact()) {
+        return (e = "failed to save memory to SD card - tell the user honestly"), false;
+    }
     _memoryWrites++;
     r["status"] = merged ? "updated_existing_memory" : "saved";
     r["memory_id"] = id;
@@ -915,6 +960,9 @@ bool AgentTools::forgetMemory(JsonObjectConst a, JsonObject r, const char*& e) {
     r["deleted_content"] = rec->text.c_str();
     r["memory_id"] = id;
     _memory.remove(id);
+    if (_memory.hasStorage() && !_memory.compact()) {
+        return (e = "failed to update memory file on SD card - tell the user honestly"), false;
+    }
     _memoryWrites++;
     r["status"] = "deleted";
     return true;

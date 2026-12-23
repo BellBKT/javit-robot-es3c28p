@@ -64,17 +64,14 @@ struct SettingsData {
     bool waterTools = true;        // declare the ThaiWater `water` tool (water level / rain / storms, T100)
     uint8_t micGain = 5;           // ES8311 ADC scale step 0-7 (x6 dB); 5 = 30 dB, chosen by the user (normal voice at ~40 cm)
     bool micMuted = false;         // mic off survives reboots: only the screen button (or Studio) turns it back on
-    uint8_t wakeMode = 2;          // the wake word (ESP-SR) always wakes it (T144); loudness too: 0 everywhere (the
-                                   // clock face included), 1 never, 2 asleep but not at the clock
-                                   // (no model partition = loudness only - wiki 14)
+    uint8_t wakeMode = 1;          // default "word": require wake word before sending audio to Gemini (avoids TV noise)
     uint8_t wakeWord = 1;          // index in audio/WakeWordCatalog.h (NVS "wakeid"): one word, swapped at once (T145).
                                    // 1 "Hi ESP" (trained on recorded people); 0 "Jarvis" is TTS-trained (T064)
-    uint8_t wakeThreshold = 50;    // WakeNet threshold x100 (40-99). The model's 0.63 missed every call in a Thai
-                                   // accent; 0.50 woke 3/3 over the radio (T064)
+    uint8_t wakeThreshold = 50;    // WakeNet threshold x100 (40-99). 0.50 balances Thai accent recall vs false wakes
     char radioName[64] = "";       // last Internet radio station (name in the station list)
     uint8_t rotation = 1;          // 1 or 3 (landscape, flipped)
     bool lcdInvert = true;         // IPS ILI9341V shows inverted colours unless INVON is sent
-    bool consolidate = true;       // background memory consolidation with Flash Lite
+    bool consolidate = false;      // default off: save long-term memory only when explicitly asked by the user
     bool googleSearch = false;     // offer googleSearch to the live model: needs a key with a Search allowance
                                    // (free-tier projects have none - T048); off by default since v3.4
     uint8_t textModel = 0;         // 0 = gemini-3.5-flash-lite, 1 = gemini-3.1-flash-lite

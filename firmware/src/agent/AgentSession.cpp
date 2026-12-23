@@ -358,7 +358,8 @@ void AgentController::buildSystemPrompt(PsString& p) {
         p += ww->heard;
         p += " ฯลฯ)";
     }
-    p += " ถ้าประโยคมีแค่ชื่อคุณ คำปลุก หรือคำทักทาย ให้ขานรับสั้นๆ อย่างเป็นกันเองด้วยน้ำเสียงโปรไฟล์เดิม (ไม่ซ้ำคำเดิมทุกครั้ง) แล้วรอฟัง ห้ามเรียก tool ห้ามค้นหาคำนั้น "
+    p += " ถ้าประโยคมีแค่ชื่อคุณ คำปลุก หรือคำทักทาย ให้ตอบสั้นๆ แค่คำว่า \"อยู่นี่ครับ\" เท่านั้น ห้ามพูดยาว "
+         "แล้วรอฟัง ห้ามเรียก tool ห้ามค้นหาคำนั้น "
          "ห้ามเปิด/เปลี่ยนวิทยุ และห้ามทำคำสั่งเก่า ถ้ามีคำสั่งต่อท้าย ให้ทำตามคำสั่งนั้น";
     // what it can do changes with the firmware and what is connected: read it, never from memory (about_me)
     p += "\nตัวตน: ถ้าผู้ใช้ถามว่าคุณเป็นใคร ทำอะไรได้บ้าง ขอให้แนะนำ/นำเสนอ/รีวิวตัวเอง หรือถามว่าทำสิ่งใดได้ไหม "
@@ -686,7 +687,7 @@ void AgentController::onSetupComplete() {
         // without a reply the radio rule closed the session 2-3 s after it was ready - say "ว่าไงคะ", then listen.
         // Anchor the locked voice & gender on Turn 1 so the session's first audio turn never drifts in pitch/gender.
         const persona::VoiceInfo* vi = persona::findVoice(_cfg.voice);
-        PsString greet = "(ระบบ: ผู้ใช้เพิ่งเรียกชื่อคุณด้วยคำปลุก ขานรับสั้นๆ 1-4 คำอย่างเป็นกันเองด้วยเนื้อเสียง ";
+        PsString greet = "(ระบบ: ผู้ใช้เพิ่งเรียกชื่อคุณด้วยคำปลุก ให้ตอบสั้นๆ แค่คำว่า \"อยู่นี่ครับ\" เท่านั้น ห้ามพูดยาว ด้วยเนื้อเสียง ";
         greet += vi ? vi->name : _cfg.voice;
         if (vi) {
             greet += " โทน";

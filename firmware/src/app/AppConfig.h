@@ -117,7 +117,7 @@
 // the mic is NOT streamed while the assistant speaks (+ a short tail).
 // Tap the screen (or BOOT) to stop the assistant instead of talking over it.
 #define AGENT_HALF_DUPLEX       1
-#define AGENT_ECHO_TAIL_MS      350
+#define AGENT_ECHO_TAIL_MS      700
 // T238: the interpreter speaks after the user: its voice waits until they have been quiet this long, at most MAX
 #define AGENT_INTERP_HOLD_MS     1200   // T238: 800 ended a live speaker's turn at a pause to think (recordings: none)
 #define AGENT_INTERP_HOLD_MAX_MS 15000
@@ -138,14 +138,14 @@
 // finds the exact start inside the pre-roll. Silence is not streamed on a 65k TPM budget,
 // except for a short follow-up window after each reply (users answer quickly and softly).
 #define AGENT_LOCAL_VAD         1
-#define AGENT_VAD_MIN_LEVEL     0.004f  // RMS 0-1; adaptive threshold never goes below this (v3.1: 0.006)
+#define AGENT_VAD_MIN_LEVEL     0.007f  // RMS 0-1; raised from 0.004 to ignore fan/TV noise floor
 #define AGENT_VAD_NOISE_FACTOR  2.5f    // speech = level > noise floor x factor (v3.1: 3.0)
 #define AGENT_VAD_NOISE_RISE_MS 10000   // above the threshold this long without a pause = background, not speech
 #define AGENT_VAD_HANGOVER_MS   1500   // keep streaming this long after the last voiced chunk (Thai pauses)
 #define AGENT_VAD_PREROLL_MS    600     // audio sent from before the detected onset (was 320: clipped words)
 #define AGENT_VAD_ONSET_CHUNKS  2       // voiced 40-ms chunks in a row that open the stream
-#define AGENT_NAME_GATE_GRACE_MS 15000  // wake mode "word": after a wake the follow-up works this long; then the name is needed again
-#define AGENT_FOLLOWUP_MS       6000   // after a reply, stream the mic this long without waiting for onset
+#define AGENT_NAME_GATE_GRACE_MS 0      // wake mode "word": require the wake word again right after each reply
+#define AGENT_FOLLOWUP_MS       6000   // after a reply, stream the mic this long without waiting for onset (non-word modes)
 #define AGENT_NO_REPLY_WARN_MS  8000    // log a warning if speech was sent but nothing came back
 #define AGENT_NO_REPLY_SEARCH_MS 25000  // ... when it heard us and may be running Google Search (server side, often 10-20 s)
 #define AGENT_WAKE_CHUNKS       4       // voiced 40-ms chunks needed to wake from sleep
