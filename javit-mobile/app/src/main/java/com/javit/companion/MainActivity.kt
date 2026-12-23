@@ -263,11 +263,25 @@ private fun VoiceScreen(status: ConnectionStatus, state: DeviceState, vm: JavitV
 
 @Composable
 private fun HomeScreen(status: ConnectionStatus, state: DeviceState, vm: JavitViewModel, isVisible: Boolean = true) {
+    val context = LocalContext.current
     val msgs by vm.messages.collectAsState()
+    val mobileMode by vm.mobileVoiceActive.collectAsState()
     val mobileTalking by vm.mobileTalking.collectAsState()
     val mobileSpeaking by vm.mobileSpeaking.collectAsState()
+    val wakeOn by vm.wakeEnabled.collectAsState()
+    val wakeStatus by vm.wakeStatusText.collectAsState()
     val reloadKey by vm.modelReloadKey.collectAsState()
     var previewAnim by remember { mutableStateOf<AvatarAnimState?>(null) }
+
+    var hasMicPerm by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        )
+    }
+    val homePermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        hasMicPerm = granted
+        if (granted) vm.setMobileAudioMode(true)
+    }
 
     val autoAnim = AvatarAnimState.from(state, mobileTalking, mobileSpeaking)
     val activeAnim = previewAnim ?: autoAnim
@@ -336,37 +350,89 @@ private fun HomeScreen(status: ConnectionStatus, state: DeviceState, vm: JavitVi
             }
         }
 
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Button(
-                onClick = { vm.wake() },
-                enabled = status == ConnectionStatus.CONNECTED,
-                modifier = Modifier.weight(1f)
-            ) {
-                Icon(Icons.Default.RecordVoiceOver, null)
-                Spacer(Modifier.width(6.dp))
-                Text("ปลุก JAVIT")
+        // ปุ่มพูดไมค์มือถือ + สวิตช์คำปลุก "จาวิส / Jarvis" วางตรงหน้าหลักเลย!
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            val connected = status == ConnectionStatus.CONNECTED
+            val pttColor = when {
+                !connected -> Color(0xFF334155)
+                mobileTalking -> Color(0xFF22C55E)
+                mobileSpeaking -> Color(0xFFA855F7)
+                else -> Color(0xFF0284C7)
             }
-            OutlinedButton(
-                onClick = { vm.toggleMic() },
-                enabled = status == ConnectionStatus.CONNECTED,
-                modifier = Modifier.weight(1f)
+            Box(
+                modifier = Modifier
+                    .weight(1.35f)
+                    .height(46.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(pttColor)
+                    .pointerInput(connected, hasMicPerm, mobileMode) {
+                        if (!connected) return@pointerInput
+                        detectTapGestures(
+                            onPress = {
+                                if (!hasMicPerm) {
+                                    homePermLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                    return@detectTapGestures
+                                }
+                                if (!mobileMode) vm.setMobileAudioMode(true)
+                                vm.startMobileTalk()
+                                tryAwaitRelease()
+                                vm.stopMobileTalk()
+                            }
+                        )
+                    },
+                contentAlignment = Alignment.Center
             ) {
-                Icon(if (state.muted) Icons.Default.MicOff else Icons.Default.Mic, null)
-                Spacer(Modifier.width(6.dp))
-                Text(if (state.muted) "เปิดไมค์" else "ปิดไมค์")
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        if (mobileTalking) Icons.Default.GraphicEq else Icons.Default.Mic,
+                        contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        when {
+                            !connected -> "ยังไม่เชื่อมต่อ"
+                            mobileTalking -> "กำลังฟัง..."
+                            mobileSpeaking -> "AI พูดอยู่ (กดแทรก)"
+                            else -> "กดค้างพูดกับจาวิท"
+                        },
+                        color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp
+                    )
+                }
             }
+
+            FilterChip(
+                selected = wakeOn,
+                onClick = {
+                    if (!hasMicPerm) {
+                        homePermLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                    } else {
+                        vm.setMobileWakeEnabled(!wakeOn)
+                    }
+                },
+                enabled = connected,
+                leadingIcon = { Icon(Icons.Default.RecordVoiceOver, null, modifier = Modifier.size(16.dp)) },
+                label = { Text(if (wakeOn) "คำปลุก: เปิด" else "คำปลุก: ปิด", fontSize = 12.sp) },
+                modifier = Modifier.weight(1f).height(46.dp)
+            )
         }
 
-        Card(Modifier.fillMaxWidth().weight(0.20f), shape = RoundedCornerShape(14.dp)) {
+        Card(Modifier.fillMaxWidth().weight(0.18f), shape = RoundedCornerShape(14.dp)) {
             Column(Modifier.padding(10.dp)) {
                 val last = msgs.lastOrNull()
+                if (wakeOn) {
+                    Text("โหมดคำปลุกมือถือ: $wakeStatus", color = Color(0xFF38BDF8), fontSize = 11.sp)
+                }
                 if (last == null) {
-                    Text("บทสนทนาล่าสุด: ยังไม่มีข้อความ", color = Color.Gray, fontSize = 13.sp)
+                    Text("บทสนทนาล่าสุด: ยังไม่มีข้อความ", color = Color.Gray, fontSize = 12.sp)
                 } else {
                     Text(
                         "${if (last.role == 'u') "คุณ" else "JAVIT"}: ${last.text}",
-                        fontSize = 13.sp,
-                        maxLines = 3
+                        fontSize = 12.sp,
+                        maxLines = 2
                     )
                 }
             }
