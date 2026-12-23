@@ -93,6 +93,7 @@
 #include "util/Sha256.h"
 #include "util/Utf8.h"
 #include "phone/PhoneLink.h"
+#include "satellite/SatelliteLink.h"
 
 #if defined(BOARD_WATCHER)
 static LGFX_WATCHER lcd;
@@ -2007,6 +2008,7 @@ static void handleConsoleLine(String line) {
         Serial.println("profiling: uistat | tasks");
 #endif
         Serial.println("phone app (wiki 18): phone (PHONEINFO <json>) | phone {json} (from the app) | phone nav <place> | phone stop | phone unpair");
+        Serial.println("satellite: sat (SATINFO <json>) | sat key <secret|clear> | sat both <on|off>");
         Serial.println("tuya [set <access_id> <access_secret> [sg|us|us-e|eu|eu-w|in|cn] | clear] (T254: Smart Life keys for smart_home, TUYA <json>)");
     } else if (cmd == "tuya") {  // T254 (the P4's T253): the Tuya Cloud keys of smart_home (the secret is sealed, never printed back)
         JsonDocument d(JsonPsramAllocator::instance());
@@ -2142,6 +2144,20 @@ static void handleConsoleLine(String line) {
         if (!d.is<JsonObject>()) d.to<JsonObject>();  // keeps an "error" already set
         gPhone.describe(d.as<JsonObject>());
         printTagged("PHONEINFO", d);
+    } else if (cmd == "sat") {
+        JsonDocument d;
+        if (rest.startsWith("key ")) {
+            String k = rest.substring(4);
+            k.trim();
+            if (k == "clear" || k == "none") gSatellite.clearKey();
+            else gSatellite.setKey(k.c_str());
+        } else if (rest.startsWith("both ")) {
+            String v = rest.substring(5);
+            v.trim();
+            gSatellite.setMirrorLocal(v == "on" || v == "1" || v == "true");
+        }
+        gSatellite.describe(d.to<JsonObject>());
+        printTagged("SATINFO", d);
     } else if (cmd == "mem") {
         printMemory();
     } else if (cmd == "ota") {  // firmware update from GitHub Releases (see system/OtaUpdater.h)
@@ -3301,6 +3317,7 @@ void setup() {
     gRadio.begin(&audio);  // Internet radio task (idle until play_radio)
     gMusic.begin(storage.kind() == StorageKind::SdCard ? "/sdcard/music" : "");  // MP3 songs (T122)
     gPhone.begin();  // before the agent: a paired phone declares the `navigate` tool (wiki 18)
+    gSatellite.begin();
     agent.begin(&audio, &gFace, &storage);
     setupAssistantHooks();  // T248: the assistant's `screen` / `settings` tools
 #if defined(BOARD_SP154) || defined(KEY_SETTINGS_WINDOW)
