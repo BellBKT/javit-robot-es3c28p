@@ -20,6 +20,7 @@
 #include "../audio/RadioPlayer.h"
 #include "../phone/PhoneLink.h"
 #include "../satellite/SatelliteLink.h"
+#include "../companion/CompanionLink.h"
 #include "../audio/RadioStations.h"
 #include "../audio/WakeWordCatalog.h"
 #include "../system/OtaUpdater.h"

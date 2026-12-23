@@ -905,3 +905,72 @@ void AgentController::handleSatellite(uint32_t now) {
         _face->setHint("รอ AI ตอบบอร์ดลูก...", 2500);
     }
 }
+
+// ============================================================
+// Mobile Companion (TCP 47820 + mDNS + UDP Discovery)
+// ============================================================
+void AgentController::handleCompanion(uint32_t now) {
+    gCompanion.poll(_wifiUp, _cfg.agentName, FIRMWARE_VERSION);
+
+    CompanionLink::IncomingCmd cmd;
+    while (gCompanion.takeCommand(cmd)) {
+        switch (cmd.kind) {
+            case CompanionLink::CmdKind::Ask: {
+                const bool ok = ask(cmd.text);
+                gCompanion.sendAck(cmd.id, ok, ok ? nullptr : "busy");
+                break;
+            }
+            case CompanionLink::CmdKind::Wake:
+                if (_powerSave) leavePowerSave();
+                if (_sleeping) wake(false);
+                noteActivity();
+                gCompanion.sendAck(cmd.id, true);
+                break;
+            case CompanionLink::CmdKind::Sleep:
+                if (!_sleeping) enterSleep();
+                gCompanion.sendAck(cmd.id, true);
+                break;
+            case CompanionLink::CmdKind::Mute:
+                if (!_muted) toggleMic();
+                gCompanion.sendAck(cmd.id, true);
+                break;
+            case CompanionLink::CmdKind::Unmute:
+                if (_muted) toggleMic();
+                gCompanion.sendAck(cmd.id, true);
+                break;
+            case CompanionLink::CmdKind::ToggleMic:
+                toggleMic();
+                gCompanion.sendAck(cmd.id, true);
+                break;
+            case CompanionLink::CmdKind::Volume: {
+                int v = setVolume(cmd.val);
+                gCompanion.sendAck(cmd.id, v >= 0);
+                break;
+            }
+            case CompanionLink::CmdKind::Interrupt:
+                _audio->clearPlayback();
+                _dropAudio = true;
+                _dropSince = now;
+                flushAgentTurn(true);
+                gCompanion.sendAck(cmd.id, true);
+                break;
+            case CompanionLink::CmdKind::GetHistory: {
+                std::vector<ltm::Turn> recent;
+                _episodes.recent((size_t)cmd.val, recent);
+                for (const auto& t : recent) {
+                    gCompanion.sendHistoryItem(t.role, t.text.c_str(), t.ts);
+                }
+                gCompanion.sendAck(cmd.id, true);
+                break;
+            }
+            default:
+                break;
+        }
+    }
+
+    if (gCompanion.connected()) {
+        const char* owner = (_satTalking || _satReplyRoute) ? "satellite" : "robot";
+        const int rssi = _wifiUp ? WiFi.RSSI() : 0;
+        gCompanion.publishState(state(), _compEmotion, volume(), _muted, rssi, gSatellite.connected(), owner);
+    }
+}

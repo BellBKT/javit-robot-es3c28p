@@ -1055,6 +1055,7 @@ void AgentController::onInputTranscript(const char* text) {
     _heardSinceSend = true;
     noteActivity();
     _face->pushTranscript('u', text);
+    gCompanion.sendChat('u', text, false, nowEpoch());
 }
 
 void AgentController::onOutputTranscript(const char* raw) {
@@ -1093,6 +1094,7 @@ void AgentController::releaseSpeech() {
     while (_speechPacer.take(played, words)) {
         if (_gemini.trace()) Serial.printf("[Say] %lu: %s\n", (unsigned long)played, words.c_str());  // T210: when shown
         if (!lessonHidesCaptions()) _face->pushTranscript('a', words.c_str());  // T214: listening practice
+        gCompanion.sendChat('a', words.c_str(), false, nowEpoch());
         gCard.hearSpeech(words.c_str());  // the card the words are about comes to the front
     }
 }
@@ -1102,7 +1104,10 @@ void AgentController::autoExpression() {
     if (_cueFrom > _agentTurn.size()) _cueFrom = 0;  // a new turn
     const size_t from = _cueFrom > 36 ? _cueFrom - 36 : 0;
     Emotion e;
-    if (emotioncue::find(_agentTurn.c_str() + from, e)) _face->setExpression(e, AGENT_EXPRESSION_HOLD_MS);
+    if (emotioncue::find(_agentTurn.c_str() + from, e)) {
+        _compEmotion = e;
+        _face->setExpression(e, AGENT_EXPRESSION_HOLD_MS);
+    }
     _cueFrom = _agentTurn.size();
 }
 

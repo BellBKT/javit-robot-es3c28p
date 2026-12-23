@@ -35,6 +35,7 @@
 #include "../memory/MemoryStore.h"
 #include "../system/Storage.h"
 #include "../ui/UiTypes.h"
+#include "../ui/Emotion.h"
 #include "../util/Deadline.h"
 #include "../util/EchoCanceller.h"
 #include "../util/EchoWakeGate.h"
@@ -598,6 +599,7 @@ private:
     bool _satTalking = false;      // บอร์ดลูกกำลังกดปุ่มส่งเสียงไมค์อยู่
     bool _satStopPending = false;  // รอส่ง sendAudioStreamEnd หลัง _preroll ระบายหมด
     bool _satReplyRoute = false;   // ส่งเสียงตอบจาก Gemini ไปเล่นที่บอร์ดลูก
+    Emotion _compEmotion = Emotion::Neutral;  // อารมณ์ล่าสุดสำหรับส่งให้แอปมือถือ
     // diagnostic recording ("rec" console command / PC app)
     PsVector<int16_t> _rec;
     PsVector<uint8_t> _recFlags;  // per 40-ms chunk: bit0 voice, bit1 sent to Gemini
@@ -656,6 +658,7 @@ private:
     void updatePowerState();
     void handleAudioInput();
     void handleSatellite(uint32_t now);
+    void handleCompanion(uint32_t now);
     void handleScheduler(uint32_t now);
     void handleSleepAndRestarts(uint32_t now);
     void handleConsolidation(uint32_t now);
