@@ -129,12 +129,17 @@ fun JavitCompanionApp(vm: JavitViewModel = viewModel()) {
         }
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
-            when (tab) {
-                0 -> HomeScreen(connStatus, devState, vm)
-                1 -> ChatScreen(vm)
-                2 -> VoiceScreen(connStatus, devState, vm)
-                3 -> ControlScreen(devState, vm)
-                4 -> SystemScreen(connStatus, devState, vm)
+            // เก็บ HomeScreen (และ Filament 3D Engine) ไว้ตลอดไม่สร้าง-ทำลายซ้ำเมื่อสลับแท็บ (แก้แอปเด้งปิด!)
+            HomeScreen(connStatus, devState, vm, isVisible = (tab == 0))
+            if (tab != 0) {
+                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    when (tab) {
+                        1 -> ChatScreen(vm)
+                        2 -> VoiceScreen(connStatus, devState, vm)
+                        3 -> ControlScreen(devState, vm)
+                        4 -> SystemScreen(connStatus, devState, vm)
+                    }
+                }
             }
         }
     }
@@ -257,7 +262,7 @@ private fun VoiceScreen(status: ConnectionStatus, state: DeviceState, vm: JavitV
 }
 
 @Composable
-private fun HomeScreen(status: ConnectionStatus, state: DeviceState, vm: JavitViewModel) {
+private fun HomeScreen(status: ConnectionStatus, state: DeviceState, vm: JavitViewModel, isVisible: Boolean = true) {
     val msgs by vm.messages.collectAsState()
     val mobileTalking by vm.mobileTalking.collectAsState()
     val mobileSpeaking by vm.mobileSpeaking.collectAsState()
@@ -282,6 +287,7 @@ private fun HomeScreen(status: ConnectionStatus, state: DeviceState, vm: JavitVi
                 FilamentAvatarView(
                     targetState = activeAnim,
                     modelReloadKey = reloadKey,
+                    active = isVisible,
                     modifier = Modifier.fillMaxSize()
                 )
                 // วาดวงแหวนโฮโลแกรม JARVIS HUD ทับด้านบน (ไม่บังการแตะหมุนหุ่น เพราะ Canvas ไม่มี pointerInput)
