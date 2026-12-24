@@ -106,7 +106,7 @@ void SatOled::cmd(uint8_t c) {
     Wire.endTransmission();
 }
 
-bool SatOled::begin(int pinSda, int pinScl, bool flip180) {
+bool SatOled::begin(int pinSda, int pinScl, bool flip180, uint8_t brightnessPct) {
     Wire.begin(pinSda, pinScl);
     Wire.setClock(400000);
 
@@ -142,12 +142,47 @@ bool SatOled::begin(int pinSda, int pinScl, bool flip180) {
     for (uint8_t c : kInitSeq) cmd(c);
 
     _ready = true;
+    _panelOn = true;
+    _appliedBrightness = 255;
     setFlip(flip180);
+    setBrightness(brightnessPct);
     clear();
     drawTextCentered(18, "JAVIT SAT", 2);
-    drawTextCentered(42, "v0.5.1 OLED READY", 1);
+    drawTextCentered(42, "v0.5.2 OLED READY", 1);
     flush();
     return true;
+}
+
+void SatOled::setBrightness(uint8_t percent) {
+    if (percent > 100) percent = 100;
+    _brightness = percent;
+    if (!_ready || percent == _appliedBrightness) return;
+    _appliedBrightness = percent;
+
+    if (percent == 0) {
+        if (_panelOn) {
+            cmd(0xAE);  // ปิดจอสนิทเมื่อตั้ง 0%
+            _panelOn = false;
+        }
+        return;
+    }
+    if (!_panelOn) {
+        cmd(0xAF);
+        _panelOn = true;
+    }
+
+    // โหมดหรี่แสงพิเศษสำหรับกลางคืน (1..15%): ลดทั้ง Pre-charge + VCOMH + Contrast ให้แสงนุ่มตาจริง ๆ
+    if (percent <= 15) {
+        const uint8_t c = (uint8_t)(1 + (percent * 14) / 15);  // 1..15
+        cmd(0xD9); cmd(0x11);  // Pre-charge ต่ำสุด
+        cmd(0xDB); cmd(0x00);  // VCOMH ต่ำสุด
+        cmd(0x81); cmd(c);
+    } else {
+        const uint8_t c = (uint8_t)(20 + ((uint32_t)(percent - 15) * 235) / 85);  // 20..255
+        cmd(0xD9); cmd(0xF1);
+        cmd(0xDB); cmd(0x40);
+        cmd(0x81); cmd(c);
+    }
 }
 
 void SatOled::setFlip(bool flip180) {
@@ -351,12 +386,14 @@ void SatOled::drawClock(bool wifiUp, bool mainLinked, uint32_t now) {
 }
 
 void SatOled::flush() {
+    if (!_panelOn) return;
     cmd(0x21); cmd(0); cmd(127); // Column 0..127
     cmd(0x22); cmd(0); cmd(7);   // Page 0..7
-    for (size_t i = 0; i < sizeof(_fb); i += 16) {
+    // ส่งทีละ 64 ไบต์ (เร็วขึ้น 4 เท่า ลดเวลาบล็อก I2C เหลือ ~6 ms)
+    for (size_t i = 0; i < sizeof(_fb); i += 64) {
         Wire.beginTransmission(_addr);
         Wire.write(0x40);
-        Wire.write(_fb + i, 16);
+        Wire.write(_fb + i, 64);
         Wire.endTransmission();
     }
 }

@@ -26,9 +26,9 @@ using namespace satproto;
 
 // ---- ค่าคงที่ด้านเสียง & VAD ----
 constexpr int      kMicShift         = 14;         // 32-bit -> 16-bit (ปรับได้ 12..16)
-constexpr size_t   kSpkRingBytes     = 160000;     // ~3.3 วินาที @ 24kHz 16-bit ใน PSRAM
-constexpr size_t   kSpkPrebufBytes   = 3840;       // 80ms jitter buffer
-constexpr uint32_t kSpkTailMs        = 350;
+constexpr size_t   kSpkRingBytes     = 960000;     // 20 วินาที @ 24kHz 16-bit ใน PSRAM (กันประโยคยาวล้นบัฟเฟอร์)
+constexpr size_t   kSpkPrebufBytes   = 9600;       // 200ms jitter buffer (กันเสียงกระตุก/ขาดคำ)
+constexpr uint32_t kSpkTailMs        = 750;        // รอช่วงเว้นวรรคของ AI ได้นานขึ้นก่อนปิดแอมป์
 constexpr uint32_t kHelloIntervalMs  = 2000;
 constexpr uint32_t kPingIntervalMs   = 3000;
 constexpr uint32_t kLinkTimeoutMs    = 10000;
@@ -58,6 +58,10 @@ struct SpkRing {
 
     bool init(size_t capacity) {
         buf = (uint8_t*)ps_malloc(capacity);
+        if (!buf && capacity > 480000) {
+            capacity = 480000;
+            buf = (uint8_t*)ps_malloc(capacity);
+        }
         if (!buf) buf = (uint8_t*)malloc(capacity);
         if (!buf) return false;
         cap = capacity;
@@ -110,7 +114,13 @@ struct Config {
     char wake[24] = "hiesp";  // hiesp | jarvis | alexa | off
     float wakeThresh = 0.55f;
     uint8_t volume = 80;
-    bool oledFlip = true;     // หมุนจอ OLED 180° (ปรับสลับได้จากหน้าเว็บมือถือทันที)
+    bool oledFlip = true;      // หมุนจอ OLED 180° (ปรับสลับได้จากหน้าเว็บมือถือทันที)
+    uint8_t oledBright = 80;   // ความสว่างจอ OLED ตอนกลางวัน (0..100%)
+    uint8_t ledBright  = 80;   // ความสว่างไฟ LED ตอนกลางวัน (0..100%)
+    bool nightAuto     = true; // โหมดกลางคืนอัตโนมัติ (หรี่แสงจอ+ไฟตอนนอน)
+    uint8_t nightStart = 22;   // ชั่วโมงเริ่มโหมดกลางคืน (0..23)
+    uint8_t nightEnd   = 6;    // ชั่วโมงจบโหมดกลางคืน (0..23)
+    uint8_t nightBright = 10;  // ความสว่างจอ+ไฟตอนกลางคืนเวลาพักจอ (ค่าเริ่มต้น 10%)
 };
 
 static Config cfg;
@@ -137,10 +147,10 @@ static volatile float spkAudioLevel = 0.0f;
 static volatile State curState = State::SetupAp;
 static volatile bool mainLinked = false;
 static IPAddress mainIp;
-static uint32_t lastMainRxMs = 0;
+static volatile uint32_t lastMainRxMs = 0;
 static uint32_t lastHelloMs = 0;
 static uint32_t lastPingMs = 0;
-static uint32_t lastSpkRxMs = 0;
+static volatile uint32_t lastSpkRxMs = 0;
 static uint32_t errorUntilMs = 0;
 static volatile bool spkActive = false;
 static volatile bool spkEndFlag = false;
@@ -158,8 +168,45 @@ static uint16_t txSeq = 0;
 static uint32_t statMicTx = 0;
 static uint32_t statSpkRx = 0;
 
+static bool isNightNow() {
+    if (!cfg.nightAuto) return false;
+    struct tm ti{};
+    if (!getLocalTime(&ti, 0) || ti.tm_year < 124) return false;
+    const int h = ti.tm_hour;
+    if (cfg.nightStart > cfg.nightEnd) return (h >= cfg.nightStart || h < cfg.nightEnd);
+    if (cfg.nightStart < cfg.nightEnd) return (h >= cfg.nightStart && h < cfg.nightEnd);
+    return false;
+}
+
+static uint8_t effectiveOledBrightness() {
+    if (isNightNow()) {
+        if (curState == State::Idle) return cfg.nightBright;
+        // ตอนกลางคืนเวลาเรียกคุย: สว่างขึ้นนิดเดียวพอเห็นหน้าตา แล้วหรี่กลับทันทีเมื่อจบ
+        uint8_t active = cfg.oledBright < 35 ? cfg.oledBright : 35;
+        return active > cfg.nightBright ? active : cfg.nightBright;
+    }
+    return cfg.oledBright;
+}
+
+static uint8_t effectiveLedBrightness() {
+    if (isNightNow()) {
+        if (curState == State::Idle) return cfg.nightBright;
+        uint8_t active = cfg.ledBright < 30 ? cfg.ledBright : 30;
+        return active > cfg.nightBright ? active : cfg.nightBright;
+    }
+    return cfg.ledBright;
+}
+
+static uint8_t scaleLedChan(uint8_t v, uint8_t pct) {
+    if (v == 0 || pct == 0) return 0;
+    uint32_t s = ((uint32_t)v * pct + 50) / 100;
+    if (s == 0 && pct >= 5) s = 1;
+    return s > 255 ? 255 : (uint8_t)s;
+}
+
 static void setLed(uint8_t r, uint8_t g, uint8_t b) {
-    rgbLedWrite(PIN_LED, r, g, b);
+    const uint8_t pct = effectiveLedBrightness();
+    rgbLedWrite(PIN_LED, scaleLedChan(r, pct), scaleLedChan(g, pct), scaleLedChan(b, pct));
 }
 
 static void updateLed() {
@@ -207,6 +254,17 @@ static void loadConfig() {
     cfg.wakeThresh = prefs.getFloat("wthr", 0.55f);
     cfg.volume = prefs.getUChar("vol", 80);
     cfg.oledFlip = prefs.getBool("oflip", true);
+    cfg.oledBright = prefs.getUChar("obrt", 80);
+    cfg.ledBright = prefs.getUChar("lbrt", 80);
+    cfg.nightAuto = prefs.getBool("nauto", true);
+    cfg.nightStart = prefs.getUChar("nstart", 22);
+    cfg.nightEnd = prefs.getUChar("nend", 6);
+    cfg.nightBright = prefs.getUChar("nbrt", 10);
+    if (cfg.oledBright > 100) cfg.oledBright = 100;
+    if (cfg.ledBright > 100) cfg.ledBright = 100;
+    if (cfg.nightBright > 100) cfg.nightBright = 100;
+    if (cfg.nightStart > 23) cfg.nightStart = 22;
+    if (cfg.nightEnd > 23) cfg.nightEnd = 6;
     prefs.end();
 }
 
@@ -220,6 +278,12 @@ static void saveConfig() {
     prefs.putFloat("wthr", cfg.wakeThresh);
     prefs.putUChar("vol", cfg.volume);
     prefs.putBool("oflip", cfg.oledFlip);
+    prefs.putUChar("obrt", cfg.oledBright);
+    prefs.putUChar("lbrt", cfg.ledBright);
+    prefs.putBool("nauto", cfg.nightAuto);
+    prefs.putUChar("nstart", cfg.nightStart);
+    prefs.putUChar("nend", cfg.nightEnd);
+    prefs.putUChar("nbrt", cfg.nightBright);
     prefs.end();
 }
 
@@ -334,7 +398,8 @@ static void spkTask(void*) {
                 spkActive = false;
                 spkEndFlag = false;
             } else {
-                spk.write((uint8_t*)zeros, sizeof(zeros) / 2);
+                // เติมความเงียบสั้น ๆ 5ms (120 ตัวอย่าง) เพื่อคืนเสียงทันทีเมื่อแพ็กเก็ตถัดไปมาถึง
+                spk.write((uint8_t*)zeros, 120 * sizeof(int16_t));
             }
         }
     }
@@ -487,8 +552,18 @@ static void pollUdp() {
     }
 }
 
+static void udpRxTask(void*) {
+    while (true) {
+        if (!apMode && WiFi.status() == WL_CONNECTED) {
+            pollUdp();
+        }
+        vTaskDelay(pdMS_TO_TICKS(2));  // ดึงแพ็กเก็ต UDP ต่อเนื่องทุก 2ms ไม่ถูกบล็อกโดยจอ OLED หรือ Web UI
+    }
+}
+
 static void updateOledDisplay() {
     if (!oled.ready()) return;
+    oled.setBrightness(effectiveOledBrightness());
     const uint32_t now = millis();
     const bool wifiUp = (WiFi.status() == WL_CONNECTED);
 
@@ -524,7 +599,7 @@ static void updateOledDisplay() {
 }
 
 static void printStatus() {
-    Serial.println("--- JAVIT Satellite v0.5.1 (OLED + Web UI + Wake Word + PTT) ---");
+    Serial.println("--- JAVIT Satellite v0.5.2 (Smooth Audio + Day/Night OLED/LED + Wake + PTT) ---");
     Serial.printf("Wi-Fi SSID : %s (%s)\n", cfg.ssid[0] ? cfg.ssid : "(ยังไม่ตั้ง)",
                   WiFi.status() == WL_CONNECTED ? WiFi.localIP().toString().c_str() : "ไม่ได้เชื่อมต่อ");
     Serial.printf("Host config: %s\n", cfg.host[0] ? cfg.host : "(ค้นหาอัตโนมัติ)");
@@ -536,10 +611,14 @@ static void printStatus() {
     Serial.printf("Shared key : %s | Volume: %u%% | Noise floor: %.0f\n",
                   cfg.key[0] ? "(ตั้งแล้ว)" : "(ไม่ได้ตั้ง)", cfg.volume, noiseFloorRms);
     Serial.printf("Packets    : MIC tx=%lu, SPK rx=%lu\n", (unsigned long)statMicTx, (unsigned long)statSpkRx);
-    if (oled.ready()) Serial.printf("OLED 0.96\" : เชื่อมต่อแล้ว (I2C 0x%02X, SDA=GP%d, SCL=GP%d, หมุน=%s)\n", oled.address(), PIN_OLED_SDA, PIN_OLED_SCL, cfg.oledFlip ? "180°" : "0°");
-    else Serial.printf("OLED 0.96\" : ไม่พบจอ (ทำงานโหมดไม่มีจอได้ปกติ; ต่อเพิ่มได้ที่ SDA=GP%d, SCL=GP%d)\n", PIN_OLED_SDA, PIN_OLED_SCL);
-    Serial.println("คำสั่ง: set wifi <ssid> <pass> | set ssid <ssid> | set pass <pass> | set host <ip|auto>");
-    Serial.println("        set wake <hiesp|jarvis|alexa|off> | set wakethresh <0.40-0.90> | set key <secret|clear> | set vol <0-100> | set oledflip <0|1> | status | reboot");
+    if (oled.ready()) Serial.printf("OLED 0.96\" : เชื่อมต่อแล้ว (I2C 0x%02X, หมุน=%s, แสงจอ=%u%%, แสงไฟ=%u%%, กลางคืน=%s %02u:00-%02u:00=%u%%)\n",
+                                    oled.address(), cfg.oledFlip ? "180°" : "0°",
+                                    cfg.oledBright, cfg.ledBright,
+                                    cfg.nightAuto ? "เปิด" : "ปิด", cfg.nightStart, cfg.nightEnd, cfg.nightBright);
+    else Serial.printf("OLED 0.96\" : ไม่พบจอ (แสงไฟ=%u%%, กลางคืน=%s %02u:00-%02u:00=%u%%; ต่อจอได้ที่ SDA=GP%d, SCL=GP%d)\n",
+                       cfg.ledBright, cfg.nightAuto ? "เปิด" : "ปิด", cfg.nightStart, cfg.nightEnd, cfg.nightBright, PIN_OLED_SDA, PIN_OLED_SCL);
+    Serial.println("คำสั่ง: set wifi <ssid> <pass> | set host <ip|auto> | set wake <hiesp|jarvis|alexa|off> | set wakethresh <0.40-0.90>");
+    Serial.println("        set vol <0-100> | set oledflip <0|1> | set oledbright <0-100> | set ledbright <0-100> | set night <on|off> [start] [end] [pct] | status | reboot");
 }
 
 static void handleSerialLine(String line) {
@@ -638,6 +717,44 @@ static void handleSerialLine(String line) {
         Serial.printf("ทิศทางจอ OLED: %s\n", cfg.oledFlip ? "หมุน 180°" : "ปกติ 0°");
         return;
     }
+    if (line.startsWith("set oledbright ")) {
+        int v = line.substring(15).toInt();
+        if (v < 0) v = 0; if (v > 100) v = 100;
+        cfg.oledBright = (uint8_t)v;
+        saveConfig();
+        oled.setBrightness(effectiveOledBrightness());
+        Serial.printf("ความสว่างจอ OLED กลางวัน: %u%%\n", cfg.oledBright);
+        return;
+    }
+    if (line.startsWith("set ledbright ")) {
+        int v = line.substring(14).toInt();
+        if (v < 0) v = 0; if (v > 100) v = 100;
+        cfg.ledBright = (uint8_t)v;
+        saveConfig();
+        updateLed();
+        Serial.printf("ความสว่างไฟ LED กลางวัน: %u%%\n", cfg.ledBright);
+        return;
+    }
+    if (line.startsWith("set night ")) {
+        String rest = line.substring(10); rest.trim(); rest.toLowerCase();
+        if (rest.startsWith("off") || rest.startsWith("0")) {
+            cfg.nightAuto = false;
+        } else {
+            cfg.nightAuto = true;
+            int ns = cfg.nightStart, ne = cfg.nightEnd, nb = cfg.nightBright;
+            if (sscanf(rest.c_str(), "%*s %d %d %d", &ns, &ne, &nb) >= 1) {
+                if (ns >= 0 && ns <= 23) cfg.nightStart = (uint8_t)ns;
+                if (ne >= 0 && ne <= 23) cfg.nightEnd = (uint8_t)ne;
+                if (nb >= 0 && nb <= 100) cfg.nightBright = (uint8_t)nb;
+            }
+        }
+        saveConfig();
+        oled.setBrightness(effectiveOledBrightness());
+        updateLed();
+        Serial.printf("โหมดกลางคืน: %s (%02u:00-%02u:00 ความสว่าง %u%%)\n",
+                      cfg.nightAuto ? "เปิด" : "ปิด", cfg.nightStart, cfg.nightEnd, cfg.nightBright);
+        return;
+    }
     Serial.println("ไม่รู้จักคำสั่ง พิมพ์ help เพื่อดูรายการคำสั่ง");
 }
 
@@ -714,7 +831,14 @@ static void setupWebServer() {
         j += "\"mic_tx\":" + String((unsigned long)statMicTx) + ",";
         j += "\"spk_rx\":" + String((unsigned long)statSpkRx) + ",";
         j += "\"oled\":" + String(oled.ready() ? "true" : "false") + ",";
-        j += "\"oflip\":" + String(cfg.oledFlip ? "1" : "0");
+        j += "\"oflip\":" + String(cfg.oledFlip ? "1" : "0") + ",";
+        j += "\"obrt\":" + String(cfg.oledBright) + ",";
+        j += "\"lbrt\":" + String(cfg.ledBright) + ",";
+        j += "\"nauto\":" + String(cfg.nightAuto ? "1" : "0") + ",";
+        j += "\"nstart\":" + String(cfg.nightStart) + ",";
+        j += "\"nend\":" + String(cfg.nightEnd) + ",";
+        j += "\"nbrt\":" + String(cfg.nightBright) + ",";
+        j += "\"is_night\":" + String(isNightNow() ? "true" : "false");
         j += "}";
         webServer.send(200, "application/json; charset=utf-8", j);
     });
@@ -777,6 +901,34 @@ static void setupWebServer() {
             cfg.oledFlip = (webServer.arg("oflip").toInt() != 0);
             oled.setFlip(cfg.oledFlip);
         }
+        if (webServer.hasArg("obrt")) {
+            int v = webServer.arg("obrt").toInt();
+            if (v < 0) v = 0; if (v > 100) v = 100;
+            cfg.oledBright = (uint8_t)v;
+        }
+        if (webServer.hasArg("lbrt")) {
+            int v = webServer.arg("lbrt").toInt();
+            if (v < 0) v = 0; if (v > 100) v = 100;
+            cfg.ledBright = (uint8_t)v;
+        }
+        if (webServer.hasArg("nauto")) {
+            cfg.nightAuto = (webServer.arg("nauto").toInt() != 0);
+        }
+        if (webServer.hasArg("nstart")) {
+            int v = webServer.arg("nstart").toInt();
+            if (v >= 0 && v <= 23) cfg.nightStart = (uint8_t)v;
+        }
+        if (webServer.hasArg("nend")) {
+            int v = webServer.arg("nend").toInt();
+            if (v >= 0 && v <= 23) cfg.nightEnd = (uint8_t)v;
+        }
+        if (webServer.hasArg("nbrt")) {
+            int v = webServer.arg("nbrt").toInt();
+            if (v < 0) v = 0; if (v > 100) v = 100;
+            cfg.nightBright = (uint8_t)v;
+        }
+        oled.setBrightness(effectiveOledBrightness());
+        updateLed();
         if (webServer.hasArg("host")) {
             String h = webServer.arg("host"); h.trim();
             if (strcmp(cfg.host, h.c_str()) != 0) {
@@ -833,14 +985,14 @@ void setup() {
     digitalWrite(PIN_SPK_SD, LOW);
     setLed(40, 15, 0);
 
-    Serial.println("\n=== JAVIT Satellite v0.5.1 (OLED + Web UI + Wake Word + PTT) ===");
+    Serial.println("\n=== JAVIT Satellite v0.5.2 (Smooth Audio + Day/Night OLED/LED + Wake + PTT) ===");
     Serial.printf("PSRAM: %u bytes, Free Internal: %u bytes\n",
                   (unsigned)ESP.getPsramSize(), (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
 
     loadConfig();
-    if (oled.begin(PIN_OLED_SDA, PIN_OLED_SCL, cfg.oledFlip)) {
-        Serial.printf("[OLED] พบจอ SSD1306 0.96\" ที่ 0x%02X (SDA=GP%d, SCL=GP%d, หมุน=%s)\n",
-                      oled.address(), PIN_OLED_SDA, PIN_OLED_SCL, cfg.oledFlip ? "180°" : "0°");
+    if (oled.begin(PIN_OLED_SDA, PIN_OLED_SCL, cfg.oledFlip, cfg.oledBright)) {
+        Serial.printf("[OLED] พบจอ SSD1306 0.96\" ที่ 0x%02X (SDA=GP%d, SCL=GP%d, หมุน=%s, แสง=%u%%)\n",
+                      oled.address(), PIN_OLED_SDA, PIN_OLED_SCL, cfg.oledFlip ? "180°" : "0°", cfg.oledBright);
     } else {
         Serial.printf("[OLED] ไม่พบจอ SSD1306 (ทำงานต่อแบบไม่มีจอปกติ; ขา SDA=GP%d, SCL=GP%d)\n",
                       PIN_OLED_SDA, PIN_OLED_SCL);
@@ -892,6 +1044,7 @@ void setup() {
     setupWebServer();
     udp.begin(kSatPort);
 
+    xTaskCreatePinnedToCore(udpRxTask, "sat_udp", 6144, nullptr, 6, nullptr, 0);
     xTaskCreatePinnedToCore(spkTask, "sat_spk", 6144, nullptr, 5, nullptr, 0);
     xTaskCreatePinnedToCore(micTask, "sat_mic", 6144, nullptr, 4, nullptr, 1);
 
@@ -968,7 +1121,7 @@ void loop() {
         return;
     }
 
-    pollUdp();
+    // แพ็กเก็ต UDP ถูกรับต่อเนื่องใน udpRxTask บน Core 0 แล้ว (ไม่ถูกบล็อกโดยจอ OLED / Web UI)
     now = millis();
 
     if (mainLinked && (int32_t)(now - lastMainRxMs) > (int32_t)kLinkTimeoutMs) {

@@ -107,12 +107,15 @@ void SatelliteLink::sendCtrl(CtrlCode code) {
 void SatelliteLink::sendSpeaker(const int16_t* pcm, size_t samples) {
     if (!connected() || !pcm || !samples) return;
     size_t pos = 0;
+    uint32_t burst = 0;
     while (pos < samples) {
         const size_t n = (samples - pos) > kSpkFrameSamples ? kSpkFrameSamples : (samples - pos);
+        if (burst > 0) delayMicroseconds(450);  // เว้นจังหวะเล็กน้อยกัน Wi-Fi/UDP burst ตกหล่นในประโยคยาว
         if (sendRaw(_satIp, MSG_SPK, pcm + pos, (uint16_t)(n * sizeof(int16_t)))) {
             _spkTxPkts++;
         }
         pos += n;
+        burst++;
     }
 }
 

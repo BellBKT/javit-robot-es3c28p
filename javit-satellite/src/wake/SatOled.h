@@ -23,9 +23,11 @@ enum class OledMode : uint8_t {
 
 class SatOled {
 public:
-    bool begin(int pinSda, int pinScl, bool flip180 = true);
+    bool begin(int pinSda, int pinScl, bool flip180 = true, uint8_t brightnessPct = 80);
     void setFlip(bool flip180);
+    void setBrightness(uint8_t percent);  // 0 = ปิดจอ, 1..100 = หรี่แสงถึงสว่างสุด
     bool isFlipped() const { return _flipped; }
+    uint8_t brightness() const { return _brightness; }
     bool ready() const { return _ready; }
     uint8_t address() const { return _addr; }
 
@@ -54,6 +56,9 @@ private:
 
     bool _ready = false;
     bool _flipped = true;
+    uint8_t _brightness = 80;
+    uint8_t _appliedBrightness = 255;
+    bool _panelOn = true;
     uint8_t _addr = 0x3C;
     uint32_t _lastDrawMs = 0;
     uint8_t _fb[128 * 8] = {0};  // 1024 bytes

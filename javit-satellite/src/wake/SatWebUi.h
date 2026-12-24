@@ -44,7 +44,7 @@ static const char kWebUiHtml[] PROGMEM = R"HTML(<!DOCTYPE html>
 </style>
 </head>
 <body>
-<h1>JAVIT Satellite <span class="badge">v0.5.1 OLED</span></h1>
+<h1>JAVIT Satellite <span class="badge">v0.5.2 OLED</span></h1>
 
 <div class="card">
   <h2>สถานะการทำงาน</h2>
@@ -52,6 +52,7 @@ static const char kWebUiHtml[] PROGMEM = R"HTML(<!DOCTYPE html>
   <div class="row"><span>บอร์ดหลัก (ES3C28P)</span><span id="st_main">-</span></div>
   <div class="row"><span>คำปลุก</span><span id="st_wake">-</span></div>
   <div class="row"><span>จอ OLED 0.96"</span><span id="st_oled">-</span></div>
+  <div class="row"><span>โหมดแสงปัจจุบัน</span><span id="st_light" class="muted">-</span></div>
   <div class="row"><span>แพ็กเก็ตเสียง</span><span id="st_pkt" class="muted">-</span></div>
 </div>
 
@@ -86,6 +87,25 @@ static const char kWebUiHtml[] PROGMEM = R"HTML(<!DOCTYPE html>
 </div>
 
 <div class="card">
+  <h2>แสงจอ OLED &amp; ไฟ LED (กลางวัน / กลางคืน)</h2>
+  <label>แสงจอ OLED กลางวัน: <b id="obrt_v">80%</b> <span class="muted">(0% = ปิดจอ)</span></label>
+  <input type="range" id="obrt" min="0" max="100" step="5" value="80" oninput="obrt_v.textContent=this.value+'%'">
+  <label>แสงไฟ LED กลางวัน: <b id="lbrt_v">80%</b> <span class="muted">(0% = ปิดไฟ)</span></label>
+  <input type="range" id="lbrt" min="0" max="100" step="5" value="80" oninput="lbrt_v.textContent=this.value+'%'">
+  <label>โหมดกลางคืนอัตโนมัติ (ตามเวลาจริง)</label>
+  <select id="nauto">
+    <option value="1">เปิด — หรี่แสงอัตโนมัติตอนนอน</option>
+    <option value="0">ปิด — ใช้ค่ากลางวันตลอด</option>
+  </select>
+  <div class="btn-row">
+    <div><label>เริ่มกลางคืน (ชม.)</label><input type="text" id="nstart" value="22" placeholder="22"></div>
+    <div><label>จบกลางคืน (ชม.)</label><input type="text" id="nend" value="6" placeholder="6"></div>
+  </div>
+  <label>ความสว่างตอนกลางคืน (เวลาพักจอ): <b id="nbrt_v">10%</b></label>
+  <input type="range" id="nbrt" min="0" max="50" step="5" value="10" oninput="nbrt_v.textContent=this.value+'%'">
+</div>
+
+<div class="card">
   <h2>ขั้นสูง (บอร์ดหลัก)</h2>
   <label>IP บอร์ดหลัก <span class="muted">(เว้นว่าง = ค้นหาอัตโนมัติ)</span></label>
   <input type="text" id="host" placeholder="ปล่อยว่างไว้ (อัตโนมัติ)">
@@ -112,6 +132,7 @@ async function loadStatus(){
     document.getElementById('st_main').innerHTML=d.main?'<span class="dot ok"></span>'+d.main_ip:'<span class="dot"></span>ยังไม่พบ';
     document.getElementById('st_wake').textContent=d.wake_label+' ('+d.detections+' ครั้ง)';
     document.getElementById('st_oled').innerHTML=d.oled?'<span class="dot ok"></span>เชื่อมต่อแล้ว':'<span class="muted">ไม่ได้ต่อ (GP11/GP12)</span>';
+    document.getElementById('st_light').textContent=d.is_night?('กลางคืน (หรี่ '+d.nbrt+'%)'):('กลางวัน (จอ '+d.obrt+'% / ไฟ '+d.lbrt+'%)');
     document.getElementById('st_pkt').textContent='MIC '+d.mic_tx+' / SPK '+d.spk_rx;
     if(!loaded){
       loaded=true;
@@ -122,6 +143,15 @@ async function loadStatus(){
       document.getElementById('vol').value=d.vol??80;
       document.getElementById('vol_v').textContent=(d.vol??80)+'%';
       document.getElementById('oflip').value=String(d.oflip??1);
+      document.getElementById('obrt').value=d.obrt??80;
+      document.getElementById('obrt_v').textContent=(d.obrt??80)+'%';
+      document.getElementById('lbrt').value=d.lbrt??80;
+      document.getElementById('lbrt_v').textContent=(d.lbrt??80)+'%';
+      document.getElementById('nauto').value=String(d.nauto??1);
+      document.getElementById('nstart').value=d.nstart??22;
+      document.getElementById('nend').value=d.nend??6;
+      document.getElementById('nbrt').value=d.nbrt??10;
+      document.getElementById('nbrt_v').textContent=(d.nbrt??10)+'%';
       document.getElementById('host').value=d.host||'';
       document.getElementById('key').value=d.key||'';
     }
@@ -152,6 +182,12 @@ async function saveCfg(){
   p.set('wthr',document.getElementById('wthr').value);
   p.set('vol',document.getElementById('vol').value);
   p.set('oflip',document.getElementById('oflip').value);
+  p.set('obrt',document.getElementById('obrt').value);
+  p.set('lbrt',document.getElementById('lbrt').value);
+  p.set('nauto',document.getElementById('nauto').value);
+  p.set('nstart',document.getElementById('nstart').value.trim());
+  p.set('nend',document.getElementById('nend').value.trim());
+  p.set('nbrt',document.getElementById('nbrt').value);
   p.set('host',document.getElementById('host').value.trim());
   p.set('key',document.getElementById('key').value.trim());
   try{

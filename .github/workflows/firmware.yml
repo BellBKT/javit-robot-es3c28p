@@ -38,7 +38,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release download mobile-v0.5.1 -p "JAVIT-Mobile-Companion.apk" || true
+          gh release download v4.9.40-main -p "JAVIT-Mobile-Companion.apk" || gh release download mobile-v0.5.1 -p "JAVIT-Mobile-Companion.apk" || true
           sha256sum *.bin *.apk 2>/dev/null > SHA256SUMS.txt || sha256sum *.bin > SHA256SUMS.txt
           ls -lh
 
@@ -70,7 +70,7 @@ jobs:
             | **`JAVIT-Mobile-Companion.apk`** | ติดตั้งบนมือถือ Android เพื่อคุยกับบอร์ดหลัก | — |
           files: firmware/release_out/*
 
-      - name: Clean up superseded old Releases (keep only the 3 active firmwares)
+      - name: Clean up superseded old Releases (keep only the active firmwares)
         if: startsWith(github.ref, 'refs/tags/')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -79,5 +79,9 @@ jobs:
             gh release delete "$tag" --yes --cleanup-tag || true
           done
           if [ -f firmware/release_out/JAVIT-Mobile-Companion.apk ]; then
-            gh release delete "mobile-v0.5.1" --yes --cleanup-tag || true
+            for old in mobile-v0.5.1 v4.9.40-main; do
+              if [ "$GITHUB_REF_NAME" != "$old" ]; then
+                gh release delete "$old" --yes --cleanup-tag || true
+              fi
+            done
           fi
